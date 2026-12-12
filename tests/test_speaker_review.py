@@ -106,6 +106,48 @@ class SpeakerTests(unittest.TestCase):
             cv2.ellipse(frame, (50+i, 60), (10, height), 0, 0, 360, (10, 10, 10), -1)
         self.assertGreater(sr._activity(cv2, frames, track), .7)
 
+    @unittest.skipUnless(cv2 is not None, 'OpenCV')
+    def test_seek_points_use_same_mouth_and_ignore_uniform_changes(self):
+        source = np.full((48, 100, 200, 3), 30, 'u1')
+        track = [(i, face()) for i in range(0, len(source), 2)]
+        reference = sr._visual_reference(cv2, source, track)
+        self.assertEqual(sr._visual_checks(cv2, source, reference), [])
+        self.assertEqual(sr._visual_checks(cv2, source + 24, reference), [])
+        repair = source.copy()
+        repair[:, 55:70, 135:165] = 220  # a different person
+        self.assertEqual(sr._visual_checks(cv2, repair, reference), [])
+        for i, value in [(0, 100), (7, 230), (13, 210), (16, 200), (24, 180), (35, 38)]:
+            repair[i, 57:69, 42:58] = value
+        repair[16, 72:86, 40:60] = 210  # jaw also changed
+        checks = sr._visual_checks(cv2, repair, reference)
+        self.assertEqual([c['time'] for c in checks], [7/25, 16/25, 24/25])
+        self.assertEqual([c['jaw_static'] for c in checks], [True, False, True])
+        for c in checks:
+            self.assertEqual(c, dict(time=c['time'], x=.25, y=.6, jaw_static=c['jaw_static']))
+        json.dumps(checks, allow_nan=False)
+
+    @unittest.skipUnless(cv2 is not None, 'OpenCV')
+    def test_offscreen_jaw_is_never_flagged_as_static(self):
+        source = np.zeros((10, 72, 200, 3), 'u1')
+        reference = sr._visual_reference(cv2, source, [(0, face())])
+        repair = source.copy()
+        repair[4, 57:69, 42:58] = 160
+        checks = sr._visual_checks(cv2, repair, reference)
+        self.assertEqual(len(checks), 1)
+        self.assertFalse(checks[0]['jaw_static'])
+
+    @unittest.skipUnless(cv2 is not None, 'OpenCV')
+    def test_seek_one_frame_earlier_only_for_near_equal_adjacent_peaks(self):
+        source = np.zeros((32, 100, 200, 3), 'u1')
+        reference = sr._visual_reference(cv2, source, [(0, face())])
+        repair = source.copy()
+        for i, level in [(3, 196), (4, 200), (9, 176), (10, 180), (21, 135), (22, 160)]:
+            repair[i, 57:69, 42:58] = level
+        # Moving 10 to 9 would violate the separation from 3. The last peak
+        # has a much weaker neighbour, so it remains on frame 22.
+        checks = sr._visual_checks(cv2, repair, reference)
+        self.assertEqual([c['time'] for c in checks], [3/25, 10/25, 22/25])
+
     @unittest.skipUnless(cv2 is not None and hasattr(cv2, 'FaceDetectorYN'), 'OpenCV with YuNet')
     def test_manual_target_shared_even_if_first_score_rejected(self):
         frames = np.zeros((50, 100, 200, 3), 'u1')
@@ -122,13 +164,16 @@ class SpeakerTests(unittest.TestCase):
                 return sr.review(P, start, end, 'singing', P, scorer, point, 'clip.wav', trajectory=trajectory)
             source = check(4., 6.)
             self.assertEqual(source['score'], BAD)
+            self.assertEqual(source['visual_checks'], [])
             self.assertEqual(source['side'], 'manual')
             self.assertEqual(source['point'], POINT)
             self.assertFalse(trajectory['failed'])
             source['point'][0] = .7
+            frames[12, 57:69, 42:58] = [192, 230, 230]
             result = check(0., 1.96)
             self.assertEqual(result['point'], POINT)
             self.assertEqual(result['score'], GOOD)
+            self.assertEqual(result['visual_checks'], [dict(time=.48, x=.25, y=.6, jaw_static=True)])
             json.dumps(result, allow_nan=False)
             detect.assert_called_once()
             speech.assert_not_called()

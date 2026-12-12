@@ -41,6 +41,10 @@
 .review-head {justify-content:space-between;margin-bottom:12px}
 .take-review-grid {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(190px,1fr);gap:14px}
 #reviewPlayer {width:100%;height:auto;aspect-ratio:16/9;display:block;border-radius:6px;max-height:400px;background:black}
+.review-viewport {overflow:hidden;border-radius:6px;background:black}
+#visualReview:not([hidden]) {margin-top:10px;font-size:12px;line-height:1.45;color:#ffce96}
+#visualJumps {margin-top:5px}
+#visualJumps button {font-variant-numeric:tabular-nums;font-size:12px}
 #reviewRows {display:grid;gap:6px}
 #reviewRows span {display:block;color:#bbcfc2;font-size:11px;margin-top:3px}
 #useRepair {margin:10px 6px 0 0}

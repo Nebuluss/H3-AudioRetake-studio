@@ -17,9 +17,9 @@ MAX_SECONDS = 7.292  # longest lip window, 175 frames at 24 fps, rounded to mill
 FORMATS = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,wav'
 
 
-def _result(reason, point=None, side=None, coverage=0., score=None):
+def _result(reason, point=None, side=None, coverage=0., score=None, visual_checks=None):
     return dict(point=point, side=side, coverage=round(float(coverage), 3),
-                reason=reason, score=score)
+                reason=reason, score=score, visual_checks=visual_checks or [])
 
 
 def _run(args):
@@ -154,11 +154,65 @@ def _follow(cv, frames, model, point):
     return tracks, coverage, ''
 
 
+def _smooth_track(hits, n, radius):
+    data = np.stack([np.interp(np.arange(n), hits[:, 0], v) for v in hits.T[1:]], axis=1)
+    padded = np.pad(data, ((radius, radius), (0, 0)), mode='edge')
+    return np.median(np.lib.stride_tricks.sliding_window_view(padded, 2*radius+1, axis=0), axis=-1)
+
+
 def _boxes(track, n):
     hits = np.array([(i, *_center(r), max(r[2:4])) for i, r in track])
-    data = np.stack([np.interp(np.arange(n), hits[:, 0], v) for v in hits.T[1:]], axis=1)
-    padded = np.pad(data, ((5, 5), (0, 0)), mode='edge')
-    return np.median(np.lib.stride_tricks.sliding_window_view(padded, 11, axis=0), axis=-1)
+    return _smooth_track(hits, n, 5)
+
+
+def _mouth_patch(cv, frame, x, y, height):
+    # Normalize face height to 128 px, with the original mouth at (32, 16).
+    k = height / 128
+    matrix = np.array([[k, 0, x-32*k], [0, k, y-16*k]])
+    return cv.warpAffine(frame, matrix, (64, 68), flags=cv.WARP_INVERSE_MAP | cv.INTER_LINEAR)
+
+
+def _visual_reference(cv, frames, track):
+    # Keep only small local patches for the duration of this comparison request.
+    hits = np.array([(i, *((r[10:12]+r[12:14])*.5), r[3]) for i, r in track])
+    anchors = _smooth_track(hits, len(frames), 2)
+    return [(p, _mouth_patch(cv, frame, *p)) for p, frame in zip(anchors, frames)]
+
+
+def _visual_checks(cv, frames, reference):
+    """Seek points for human inspection only. A changed mouth can be the desired result."""
+    h, w = frames.shape[1:3]
+    candidates = {}
+    for i, (frame, ((x, y, height), original)) in enumerate(zip(frames, reference)):
+        if min(x, w-x) < height/4 or y < height/8 or y+.15*height >= h:
+            continue
+        current = _mouth_patch(cv, frame, x, y, height)
+        diff = cv.absdiff(original, current).mean(axis=2)
+        mouth = diff[10:34, 16:48].mean()
+        # Discount changes shared by the cheeks, e.g. exposure or re-encoding.
+        cheeks = (diff[:40, :8].mean() + diff[:40, -8:].mean()) / 2
+        if mouth - cheeks < 8:
+            continue
+        # The lower band is a proxy for the jaw. Do not flag an offscreen chin.
+        static = y+height*52/128 < h and diff[44:, 14:50].mean() < mouth/3
+        candidates[i] = (mouth-cheeks, float(x/w), float(y/h), bool(static))
+
+    checks = []
+
+    def separated(i):
+        return all(abs(i/FPS - c['time']) >= .25 for c in checks)
+
+    for i in sorted(candidates, key=lambda j: -candidates[j][0]):
+        if not separated(i):
+            continue
+        # Show the onset when the preceding frame is almost as informative.
+        if i-1 in candidates and candidates[i-1][0] >= .95*candidates[i][0] and separated(i-1):
+            i -= 1
+        _, x, y, static = candidates[i]
+        checks.append(dict(time=i/FPS, x=x, y=y, jaw_static=static))
+        if len(checks) == 3:
+            break
+    return checks
 
 
 def _crop(cv, frames, boxes):
@@ -302,7 +356,8 @@ def review(path, start, end, mode, yunet_path, model_path, point=None, audio_pat
 
         if reuse:
             return _result('Using the original face trajectory.', cached['point'].copy(), cached['side'],
-                           cached['coverage'], measure(cached['boxes']))
+                           cached['coverage'], measure(cached['boxes']),
+                           _visual_checks(cv, frames, cached['visual']))
         tracks, coverage, reason = _follow(cv, frames, yunet_path, point)
         if not tracks:
             return _result(reason, coverage=coverage)
@@ -317,6 +372,8 @@ def review(path, start, end, mode, yunet_path, model_path, point=None, audio_pat
                                coverage=coverage)
             side = 'single' if len(tracks) == 1 else ('left', 'right')[idx]
             point = np.clip(_center(tracks[idx][0][1]) / [w, h], 0, 1).tolist()
+        if trajectory is not None:
+            cached['visual'] = _visual_reference(cv, frames, tracks[idx])
         cached.update(failed=False, duration=duration, mode=mode, shape=(w, h), boxes=boxes[idx], original_sound=sound,
                       point=point.copy(), side=side, coverage=coverage)
         reason = 'Review the selected face.' if side == 'manual' else 'Suggested face. Check before tracking.'

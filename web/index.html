@@ -68,16 +68,18 @@
 <button id="stopVariants" class="textbutton" hidden>Stop after this render</button><button id="lipRender" class="button primary">3 &nbsp;Render lip-sync</button></div><div id="takeReview" class="review-box" hidden>
 <div class="review-head"><strong>Compare lip repairs</strong><span id="reviewPicked"></span></div>
 <div class="take-review-grid">
-<div><video id="reviewPlayer" playsinline preload="auto"></video>
+<div><div class="review-viewport"><video id="reviewPlayer" playsinline preload="auto"></video></div>
 <div class="review-tools"><button class="subtle" id="reviewPlay">Play</button>
 <button id="reviewOriginal" class="subtle">Original</button>
 <button id="reviewCurrent" class="subtle">Variant</button>
-<button id="reviewSlow" class="textbutton" aria-pressed="false">½ speed</button></div>
+<button id="reviewSlow" class="textbutton" aria-pressed="false">½ speed</button>
+<button id="reviewZoom" class="subtle" aria-pressed="false">Face ×2</button></div>
 <div class="review-tools"><button class="subtle" id="reviewPrev" aria-label="Previous frame">−1</button>
 <input type="range" id="reviewSeek" aria-label="Review frame" step="1" min="0" max="0" value="0">
 <button class="subtle" id="reviewNext" aria-label="Next frame">+1</button>
 <output id="reviewFrame"></output></div></div>
 <div><div id="reviewRows"></div>
+<div id="visualReview" hidden><div id="visualWarning"></div><div class="review-tools" id="visualJumps"></div></div>
 <p class="hint" id="rankingNote" role="status"></p>
 <button id="useRepair" type="button" class="button primary">Use this variant</button>
 <button id="rankAgain" type="button" class="textbutton">Measure again</button></div></div>

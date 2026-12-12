@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const vm=require('node:vm');
-const {rankedRepairs,videoVariantGraph}=require('../web/compare.js');
+const {rankedRepairs,videoVariantGraph,visualCues}=require('../web/compare.js');
 const {scanMatches,cutInside,issue,reviewOffset}=require('../web/review.js');
 const graph=JSON.parse(readFileSync(join(__dirname,'../web/lip_preset.json'),'utf8'));
 const entry=(ms,distance,valid=true,confidence=5)=>({measure:{score:{valid,correction_ms:ms,distance,confidence}}});
@@ -97,5 +97,33 @@ test('a later generation failure preserves the first preview for manual choice',
   assert.equal(env.current().items.length,1);
   assert.equal(env.lip.repaired,undefined);
   assert.equal(env.$('useRepair').disabled,false);
+  env.clearComparison();
+});
+test('inspection cues are bounded, de-duplicated and mapped to 24 fps',()=>{
+  const cue={time:1.5,x:.68,y:.33,jaw_static:true};
+  const item={measure:{visual_checks:[null,{...cue,time:-1},{...cue,y:2},{...cue,time:3},
+    {...cue,time:2.99},cue,{...cue,time:1.501},{...cue,time:0}]}};
+  assert.deepEqual(visualCues(item,3).map(c=>c.frame),[0,36,71]);
+  assert.deepEqual(visualCues({},3),[]);
+});
+test('a visual cue inspects the same frame on both versions without accepting a repair',async()=>{
+  const env=trial(),first=entry(-40,10);
+  first.measure.visual_checks=[{time:1.5,x:.67,y:.31,jaw_static:true}];
+  env.reviewRequest=async()=>({source:{},repairs:[first.measure,entry(80,10).measure]});
+  const player=env.$('reviewPlayer');
+  Object.assign(player,{style:{},clientWidth:500,clientHeight:250});
+  env.reviewProfile=()=>'dialogue';
+  await env.renderLipVariants(env.job,graph);
+  assert.match(env.$('rankingNote').textContent,/Inspect lip and jaw/);
+  assert.doesNotMatch(env.$('rankingNote').textContent,/first/);
+  const button=env.$('visualJumps').children[0];
+  assert.equal(button.textContent,'Frame 37');
+  button.onclick();
+  assert.match(player.style.transform,/scale\(2\)/);
+  const t=player.currentTime;
+  assert.equal(Math.floor(t*24),36);
+  env.previewItem(null);
+  assert.equal(player.currentTime,t);
+  assert.equal(env.lip.repaired,undefined);
   env.clearComparison();
 });

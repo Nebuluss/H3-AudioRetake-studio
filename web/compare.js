@@ -50,6 +50,65 @@ function displayFrame(){
   $('reviewSeek').value=i;
   $('reviewFrame').textContent=(i+1)+' / '+(Number($('reviewSeek').max)+1);
 }
+// Sampling is at 25 Hz. Navigate on the Studio's 24 fps repair timeline.
+function visualCues(item,seconds){
+  const checks=item?.measure?.visual_checks;
+  if(!Array.isArray(checks))return [];
+  const cues=new Map();
+  for(const sample of checks){
+    if(!sample||![sample.time,sample.x,sample.y].every(Number.isFinite)||
+       sample.time<0||sample.time>=seconds||sample.x<0||sample.y<0||sample.x>1||sample.y>1)continue;
+    const frame=Math.min(Math.round(sample.time*24),Math.ceil(seconds*24-.0001)-1);
+    if(!cues.has(frame))cues.set(frame,{...sample,frame});
+    if(cues.size===3)break;
+  }
+  return [...cues.values()].sort((a,b)=>a.frame-b.frame);
+}
+function faceZoom(c){
+  const player=$('reviewPlayer');
+  $('reviewZoom').setAttribute('aria-pressed',String(!!c.zoom));
+  if(!player.style)return;
+  if(!c.zoom){player.style.transform='';return;}
+  const w=player.clientWidth,h=player.clientHeight;
+  if(!w||!h||!video.videoWidth||!video.videoHeight)return;
+  const scale=Math.min(w/video.videoWidth,h/video.videoHeight);
+  const x=c.focus?.x??lip.point.x/video.videoWidth;
+  const y=c.focus?.y??lip.point.y/video.videoHeight;
+  const tx=clamp(2*(.5-x)*scale*video.videoWidth,-w/2,w/2);
+  const ty=clamp(2*(.5-y)*scale*video.videoHeight,-h/2,h/2);
+  player.style.transform='translate('+tx+'px,'+ty+'px) scale(2)';
+}
+function seekReview(i){
+  if(!comparison)return;
+  const p=$('reviewPlayer'),r=comparison.job.range;
+  p.pause();
+  const sec=Math.min(r.end-r.start-.0001,(clamp(i,0,+$('reviewSeek').max)+.05)/24);
+  p.currentTime=comparison.lead+sec;
+  displayFrame();
+}
+function showCues(c){
+  const r=c.job.range,cues=visualCues(c.current,r.end-r.start);
+  const jumps=$('visualJumps');
+  jumps.replaceChildren();
+  $('visualReview').hidden=!cues.length;
+  if(!cues.length)return;
+  const jaw=cues.some(p=>p.jaw_static);
+  $('visualWarning').textContent=c.current.label+(jaw?
+    ' · Check jaw motion. The mouth changed while the chin stayed close to the source.':
+    ' · Inspect the largest mouth changes against Original.');
+  for(const cue of cues){
+    const jump=document.createElement('button');
+    jump.type='button';jump.className='subtle';
+    jump.textContent='Frame '+(cue.frame+1);
+    jump.title=cue.jaw_static?'Check lip and chin movement together':'Inspect the mouth and expression';
+    jump.onclick=()=>{
+      if(c!==comparison)return;
+      c.zoom=true;c.focus=cue;
+      faceZoom(c);seekReview(cue.frame);
+    };
+    jumps.append(jump);
+  }
+}
 function previewItem(item){
   const c=comparison;
   if(!c)return;
@@ -70,6 +129,8 @@ function previewItem(item){
 function showChoices(){
   const c=comparison;
   if(!c)return;
+  faceZoom(c);
+  showCues(c);
   const list=$('reviewRows');
   list.replaceChildren();
   $('reviewPicked').textContent=c.items.includes(lip.repaired)?'Chosen · '+lip.repaired.label:
@@ -133,7 +194,9 @@ async function measureRepairs(c){
     else if(ordered.length>1){
       const [a,b]=ordered.map(x=>x.measure.score);
       const close=Math.abs(a.correction_ms)===Math.abs(b.correction_ms)&&Math.abs(a.distance-b.distance)<.2;
-      note+=close?'Too close to call.':'Review '+ordered[0].label+' first.';
+      const jaw=visualCues(ordered[0],r.end-r.start).some(p=>p.jaw_static);
+      note+=jaw?'Timing only. Inspect lip and jaw movement before choosing.':
+        close?'Too close to call.':'Review '+ordered[0].label+' first.';
       if(ordered.length<c.items.length)note+=' Uncertain variants are shown last.';
     }
     if(job.profile==='singing')note+=' Check sustained notes and breaths by ear.';
@@ -198,17 +261,15 @@ function bindComparison(){
     p.playbackRate=p.playbackRate===1 ? .5 : 1;
     $('reviewSlow').setAttribute('aria-pressed',String(p.playbackRate===.5));
   };
-  function seek(i){
+  $('reviewZoom').onclick=()=>{
     if(!comparison)return;
-    p.pause();
-    const r=comparison.job.range;
-    const sec=Math.min(r.end-r.start-.0001,(clamp(i,0,+$('reviewSeek').max)+.05)/24);
-    p.currentTime=comparison.lead+sec;
-    displayFrame();
-  }
-  $('reviewSeek').oninput=e=>seek(+e.target.value);
-  $('reviewPrev').onclick=()=>seek(+$('reviewSeek').value-1);
-  $('reviewNext').onclick=()=>seek(+$('reviewSeek').value+1);
+    comparison.zoom=!comparison.zoom;
+    faceZoom(comparison);
+  };
+  new ResizeObserver(()=>{if(comparison?.zoom)faceZoom(comparison);}).observe(p);
+  $('reviewSeek').oninput=e=>seekReview(+e.target.value);
+  $('reviewPrev').onclick=()=>seekReview(+$('reviewSeek').value-1);
+  $('reviewNext').onclick=()=>seekReview(+$('reviewSeek').value+1);
   $('stopVariants').onclick=()=>{
     if(comparison)comparison.stopped=true;
     $('stopVariants').disabled=true;
@@ -238,5 +299,5 @@ function bindComparison(){
     });
   }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={rankedRepairs,videoVariantGraph};
+if(typeof module!=='undefined'&&module.exports)module.exports={rankedRepairs,videoVariantGraph,visualCues};
 else bindComparison();
