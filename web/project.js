@@ -7,7 +7,7 @@ function plainTurn(t){const repaired=t.repaired?.blob?{...t.repaired,url:null,ta
 async function saveProject(){
  if(projectStore.restoring||!state.sourceFile||(!dialogue.turns.length&&!state.takes.length&&!tracksOn()))return; // Opening a file alone must not replace saved work.
  const active=activeTurn();if(active)saveTurnFields(active);
- const data={source:state.sourceFile,start:state.start,end:state.end,chosen:state.chosen,takes:state.takes.map(({blob,name,meta})=>({blob,name,meta})),turns:dialogue.turns.map(plainTurn),active:dialogue.active,words:transcript.words,mode:$('repairMode').value,fields:Object.fromEntries(TURN_FIELDS.map(id=>[id,$(id).value])),voiceFile:$('voiceRef').files[0]||null,tracks:tracksOn()?{stem:tracks.stem,levels:laneLevels()}:null,savedAt:Date.now()};
+ const data={profile:$('reviewMode').value,source:state.sourceFile,start:state.start,end:state.end,chosen:state.chosen,takes:state.takes.map(({blob,name,meta})=>({blob,name,meta})),turns:dialogue.turns.map(plainTurn),active:dialogue.active,words:transcript.words,mode:$('repairMode').value,fields:Object.fromEntries(TURN_FIELDS.map(id=>[id,$(id).value])),voiceFile:$('voiceRef').files[0]||null,tracks:tracksOn()?{stem:tracks.stem,levels:laneLevels()}:null,savedAt:Date.now()};
  await projectAccess('readwrite',store=>store.put(data,'current'));
 }
 function queueProjectSave(){clearTimeout(projectStore.timer);projectStore.timer=setTimeout(()=>saveProject().catch(e=>message('Could not save the project in this browser: '+e.message)),800);}
@@ -20,6 +20,8 @@ async function restoreProject(){
  projectStore.restoring=true;$('restoreProject').hidden=true;
  try{
   await loadSource(data.source);
+  $('reviewMode').value=['dialogue','singing','animation'].includes(data.profile)?data.profile:'dialogue';
+  $('reviewMode').dispatchEvent(new Event('change'));
   state.takes=[];state.chosen=null;for(const take of data.takes)addTake(take.blob,take.name,take.meta);state.chosen=data.chosen;renderTakes();
   for(const [id,value] of Object.entries(data.fields))$(id).value=value;$('repairMode').value=data.mode;syncRepairMode();setVoiceFile(data.voiceFile);refreshPrompt();
   transcript.words=data.words||[];renderTranscript();

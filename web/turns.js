@@ -11,7 +11,7 @@ function turnAtSelection(){const t=activeTurn();return t&&t.source===state.sourc
 const turnRange=t=>({...t.repaired.range,gainDb:clamp(Number(t.fields?.jointGainDb)||0,-12,12)});
 function colourFor(label){let labels=[];for(const t of dialogue.turns)if(!labels.includes(t.speaker))labels.push(t.speaker);return turnColours[Math.max(0,labels.indexOf(label))%turnColours.length];}
 function activeTurn(){return dialogue.turns.find(t=>t.id===dialogue.active)||null;}
-function resetLipView(){resetJointVariants();lip.point=null;lip.track=null;lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();lip.pickSource=null;$('speakerArea').hidden=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=true;}
+function resetLipView(){window.dispatchEvent(new Event('studio-reset-lip-view'));resetJointVariants();lip.point=null;lip.track=null;lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();lip.pickSource=null;$('speakerArea').hidden=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=true;}
 const turnFade=t=>['lip','source'].includes(t.mode)?0:clamp(Number(t.fields?.jointFeather??200),0,500)/1000;
 function crossingNote(t){const same=dialogue.turns.filter(a=>turnLane(a)===turnLane(t)),previous=same[same.indexOf(t)-1],gap=previous?t.start-previous.end:0;return previous&&gap<turnFade(previous)+turnFade(t)?`${gap.toFixed(2)} s after ${previous.speaker}: the fades cross, check this join`:'';}
 function renderTurns(){
@@ -34,7 +34,7 @@ function saveTurnFields(t){
  t.fields=Object.fromEntries(TURN_FIELDS.map(id=>[id,$(id).value]));
  t.voiceFile=$('voiceRef').files[0]||null;
  const selected=t===turnAtSelection(),tracked=lip.track&&lip.track===t.track;
- if(selected)t.mode=$('repairMode').value;
+ if(selected){t.mode=$('repairMode').value;t.profile=$('reviewMode').value;}
  if(selected||tracked){
   t.softness=Number($('maskSoftness').value);
   t.denoise=lipDenoiseValue();
@@ -50,14 +50,19 @@ function loadTurnFields(t){$('sourceGuide').value='original';$('mouthOffset').va
 function openTurn(t){
  const previous=activeTurn();if(previous)saveTurnFields(previous);
  dialogue.active=t.id;state.start=t.start;state.end=t.end;syncSelection();state.chosen=t.take?state.takes.indexOf(t.take):null;if(state.chosen<0)state.chosen=null;renderTakes();$('takeOffset').value=t.offset||0;
- resetLipView();loadTurnFields(t);$('repairMode').value=t.mode||$('repairMode').value;syncRepairMode();$('lipDetector').value=t.detector||'face_yolov8m.pt';$('maskSoftness').value=t.softness??14;$('maskSoftnessValue').textContent=$('maskSoftness').value+' px';$('lipDenoise').value=t.denoise??0.6;updateLipDenoiseLabel();$('faceColorMatch').value=t.colorMatch??0.25;$('faceColorMatchValue').textContent=Number($('faceColorMatch').value).toFixed(2);
+ resetLipView();
+ if(t.profile && t.profile!==$('reviewMode').value){
+  $('reviewMode').value=t.profile;
+  $('reviewMode').dispatchEvent(new Event('change'));
+ }
+ loadTurnFields(t);$('repairMode').value=t.mode||$('repairMode').value;syncRepairMode();$('lipDetector').value=t.detector||'face_yolov8m.pt';$('maskSoftness').value=t.softness??14;$('maskSoftnessValue').textContent=$('maskSoftness').value+' px';$('lipDenoise').value=t.denoise??0.6;updateLipDenoiseLabel();$('faceColorMatch').value=t.colorMatch??0.25;$('faceColorMatchValue').textContent=Number($('faceColorMatch').value).toFixed(2);
  if(t.track&&t.source===state.sourceFile){lip.point={...t.point};lip.pickSource=state.sourceFile;lip.pickStart=t.start;lip.pickEnd=t.end;lip.track=t.track;lip.refFrame=t.refFrame||0;lip.refImage=t.refImage||null;updateFaceReferenceLabel();lip.mask=t.mask?{...t.mask}:null;lip.pins=(t.pins||[]).slice();lip.repaired=t.repaired?{...t.repaired,chosen:sourceMode()?null:state.chosen,takeIdentity:sourceMode()?null:t.take}:null;$('trackVideo').src=t.track.url;$('speakerTrackVideo').src=t.track.markedUrl||'';$('trackArea').hidden=false;$('lipTrack').disabled=false;drawMask();if(lip.repaired){$('compareOriginal').src=state.sourceUrl;$('compareRepaired').src=lip.repaired.url;$('lipCompare').hidden=false;}}
  if(!t.track&&t.repaired?.joint&&t.source===state.sourceFile){lip.repaired={...t.repaired};$('compareOriginal').src=state.sourceUrl;$('compareRepaired').src=lip.repaired.url;$('lipCompare').hidden=false;}
  $('turnStatus').textContent=`${t.speaker} selected. ${voiceOnly()?'Fill in the Retake panel, then render.':sourceMode()?'Track the speaker to keep the original soundtrack.':'Choose a take and track this speaker’s face for this passage.'}`;renderTurns();
 }
 function addPassage(speaker){readRange();if(!state.sourceFile||!state.buffer||state.end<=state.start)throw Error('Load a source and select a passage on the waveform.');if(dialogue.turns.length>=8)throw Error('This first version supports up to eight turns.');const start=state.start,end=state.end,mode=$('repairMode').value;if(passageClash(start,end,laneOf(mode)))throw Error('Turns cannot overlap yet. Adjust the selected range first.');const t={id:crypto.randomUUID(),speaker,start,end,source:state.sourceFile,take:state.chosen===null?null:state.takes[state.chosen],offset:Number($('takeOffset').value)||0,detector:$('lipDetector').value,mode,repaired:null};dialogue.turns.push(t);dialogue.turns.sort((a,b)=>a.start-b.start);return t;}
 $('addTurn').onclick=()=>{try{const speaker=$('speakerLabel').value.trim()||'Speaker';openTurn(addPassage(speaker));const m=speaker.match(/^Speaker (\d+)$/);if(m)$('speakerLabel').value='Speaker '+(Number(m[1])+1);}catch(e){$('turnStatus').textContent=e.message;}};
-window.addEventListener('studio-source-changed',()=>{closeTracks();dialogue.turns=[];dialogue.active=null;resetLipView();renderTurns();$('turnStatus').textContent='Turn labels are manual; the studio does not identify speakers automatically.';});
+window.addEventListener('studio-source-changed',()=>{closeTracks();dialogue.turns=[];dialogue.active=null;resetLipView();renderTurns();$('turnStatus').textContent='Turn labels are manual. Sync review can suggest a visible face for a line.';});
 function invalidateActiveTurn(){const t=activeTurn();if(t&&t.repaired&&t.source===state.sourceFile&&Math.abs(t.start-state.start)<.001&&Math.abs(t.end-state.end)<.001){t.repaired=null;$('turnStatus').textContent=`${t.speaker} changed. Render this turn again before exporting.`;renderTurns();}}
 window.addEventListener('studio-lip-changed',invalidateActiveTurn);
 window.addEventListener('studio-take-changed',()=>{if(!sourceMode())invalidateActiveTurn();});
@@ -76,13 +81,17 @@ function checkExportSource(file){
  if(file!==state.sourceFile)throw Error('The source changed during export. Start the export again on the intended file.');
 }
 // Capture the edits at the click, not after decoding and uploading the audio.
+function mixSettings(){
+ return JSON.stringify([laneLevels(),$('fade').value,$('matchLevel').checked,
+   dialogue.turns.map(t=>[t.id,t.mode,t.start,t.end,t.offset,t.fields?.jointGainDb])]);
+}
 function exportSnapshot(){
  const turns=dialogue.turns.map(t=>({...t,mode:t.mode||$('repairMode').value}));
- return {file:state.sourceFile,turns,matchColors:$('matchColors').checked,stem:tracks.stem};
+ return {file:state.sourceFile,turns,settings:mixSettings(),matchColors:$('matchColors').checked,stem:tracks.stem};
 }
 function checkMixExport(job){
  checkExportSource(job.file);
- if(job.stem!==tracks.stem || job.turns.length!==dialogue.turns.length ||
+ if(job.settings!==mixSettings() || job.stem!==tracks.stem || job.turns.length!==dialogue.turns.length ||
     job.turns.some((t,i)=>t.id!==dialogue.turns[i].id || t.repaired!==dialogue.turns[i].repaired))
   throw Error('The repairs changed during export. Export this mix again.');
 }
@@ -107,6 +116,7 @@ async function deliverMix(mixed,turns,name,job=exportSnapshot()){
 // Renders what is missing in time order. A turn that is not ready is reported, and the others still run.
 $('renderTurns').onclick=async()=>{
  if(batch.running){batch.stop=true;$('renderTurns').disabled=true;$('renderTurns').textContent='Stopping after this turn…';return;}
+ if($('lipRender').disabled){$('turnStatus').textContent='Wait for the current render before starting a batch.';return;}
  const source=state.sourceFile,pending=dialogue.turns.filter(t=>!t.repaired),failed=[];let done=0;
  batch.running=true;batch.stop=false;$('renderTurns').textContent='■ Stop after this turn';$('exportTurns').disabled=true;
  try{
@@ -116,7 +126,7 @@ $('renderTurns').onclick=async()=>{
    openTurn(t);
    const mode=$('repairMode').value;
    $('turnStatus').textContent=`Rendering turn ${done+failed.length+1} of ${pending.length}: ${t.speaker} at ${fmt(t.start)}…`;
-   await $('lipRender').onclick();
+   await $('lipRender').onclick(batch);
    if(source!==state.sourceFile || t!==turnAtSelection() || mode!==$('repairMode').value){batch.stop=true;break;}
    if(t.repaired)done++;
    else failed.push(`${t.speaker} at ${fmt(t.start)}: ${$('lipStatus').textContent}`);
@@ -142,10 +152,10 @@ function drawBlocks(){
 }
 // Each retake goes on its own lane, so the other lane keeps the original sound.
 async function placeTurns(){
- const placed=dialogue.turns.flatMap(t=>[t.repaired,t.fields?.jointGainDb]);if(tracks.placed&&placed.length===tracks.placed.length&&placed.every((x,i)=>x===tracks.placed[i]))return;
+ const placed=[mixSettings(),...dialogue.turns.flatMap(t=>[t.repaired,t.take])];if(tracks.placed&&placed.length===tracks.placed.length&&placed.every((x,i)=>x===tracks.placed[i]))return;
  const run=++tracks.run,lanes=Object.fromEntries(LANES.map(l=>[l.id,copyBuffer(tracks.lanes[l.id].base)]));
  for(const t of dialogue.turns){if(!t.repaired)continue;if(t.repaired.joint)await placeRetake(lanes,t.repaired,turnRange(t),dialogue.turns.filter(a=>a.start>t.start&&turnLane(a)===turnLane(t)));else await blendTake(lanes.voices,t);}
- if(run!==tracks.run)return;
+ if(run!==tracks.run)return false;
  tracks.placed=placed;for(const l of LANES)tracks.lanes[l.id].buffer=lanes[l.id];drawLanes();restartTracks();
 }
 function refreshTracks(){if(!tracksOn())return;drawBlocks();clearTimeout(tracks.timer);tracks.timer=setTimeout(()=>placeTurns().catch(e=>tracksMsg(e.message)),50);}
@@ -153,15 +163,19 @@ const laneLevels=()=>Object.fromEntries(LANES.map(l=>{const {db,mute,solo}=track
 function monitorTracks(){video.muted=tracksOn()&&!$('tracksSource').checked;restartTracks();}
 function syncLaneHead(l){const lane=tracks.lanes[l.id];lane.muteButton.setAttribute('aria-pressed',lane.mute);lane.soloButton.setAttribute('aria-pressed',lane.solo);lane.level.value=lane.db;lane.levelText.textContent=`${lane.db>0?'+':''}${lane.db.toFixed(1)} dB`;}
 async function openTracks(stem,levels){
- const src=state.buffer,voices=await decodeBlob(stem),base={voices:copyBuffer(src),sound:copyBuffer(src)};
+ const src=state.buffer,voices=await decodeBlob(stem);
+ if(src!==state.buffer)throw Error('The source changed. Split the new source again.');
+ const base={voices:copyBuffer(src),sound:copyBuffer(src)};
  for(let c=0;c<src.numberOfChannels;c++){const from=voices.getChannelData(Math.min(c,voices.numberOfChannels-1)),v=base.voices.getChannelData(c),s=base.sound.getChannelData(c);for(let i=0;i<v.length;i++){v[i]=from[i]||0;s[i]-=v[i];}}
  for(const l of LANES){const lane=tracks.lanes[l.id];lane.base=base[l.id];Object.assign(lane,levels?.[l.id]);syncLaneHead(l);}
  tracks.stem=stem;tracks.placed=null;$('lanes').hidden=$('waveTag').hidden=$('tracksActions').hidden=false;$('splitTracks').hidden=true;$('lipPanel').classList.add('tracks');
- drawBlocks();await placeTurns();applyLevels();monitorTracks();
+ drawBlocks();await placeTurns();applyLevels();monitorTracks();window.dispatchEvent(new Event('studio-stem-ready'));
 }
 function closeTracks(){stopTracks();clearTimeout(tracks.timer);tracks.stem=null;tracks.run++;for(const l of eachLane())Object.assign(l,{db:0,mute:false,solo:false,base:null,buffer:null});$('lanes').hidden=$('waveTag').hidden=$('tracksActions').hidden=true;$('splitTracks').hidden=false;$('tracksSource').checked=false;$('lipPanel').classList.remove('tracks');video.muted=false;}
 async function mixTracks(job=exportSnapshot()){
- await placeTurns();checkMixExport(job);
+ clearTimeout(tracks.timer);
+ if(await placeTurns()===false)throw Error('Track placement changed. Wait for the mix to settle and export again.');
+ checkMixExport(job);
  const out=audioContext.createBuffer(state.buffer.numberOfChannels,state.buffer.length,state.buffer.sampleRate);
  for(const l of audibleLanes()){const gain=10**(l.db/20);for(let c=0;c<out.numberOfChannels;c++){const from=l.buffer.getChannelData(c),to=out.getChannelData(c);for(let i=0;i<to.length;i++)to[i]+=from[i]*gain;}}
  return out;

@@ -21,7 +21,7 @@ function studio(){
   const state={sourceFile:{name:'same.mp4'},sourceUrl:'blob:source',buffer:{duration:12},takes:[],chosen:null,start:1,end:2};
   const lip={variants:[],pins:[],refFrame:0,track:null};
   const ctx=vm.createContext({
-    $,state,lip,window,Event,structuredClone,crypto:{randomUUID},URL,Blob,
+    $,state,lip,window,Event,structuredClone,crypto:{randomUUID},URL,Blob,retakeModelDefs:[{id:'retakeUnet'}],
     document:{createElement:element,querySelectorAll:()=>[]},video:element(),
     audioContext:{createGain:()=>({connect:noop})},DataTransfer:class{files=[]},
     clamp:(x,a,b)=>Math.max(a,Math.min(x,b)),fmt:String,
@@ -105,6 +105,78 @@ test('auto-creating a track passage still accepts the second variation',async()=
   assert.equal(s.lip.variants.length,2);
   s.$('jointVariants').children[1].children[0].onchange();
   assert.equal(s.dialogue.turns[0].repaired,s.lip.variants[1]);
+});
+
+test('a later word match wins only until the user picks a variation',async()=>{
+  for(const manual of ['none','current','other']){
+    const s=studio(),turn=s.turn('A',1);
+    s.dialogue.turns.push(turn);s.openTurn(turn);
+    s.$('jointCount').value='3';
+    const queue=s.queueLipGraph;
+    let calls=0;
+    s.queueLipGraph=async()=>{
+      const last=++calls===3;
+      if(last){
+        const rows=s.$('jointVariants').children;
+        if(manual==='current')rows[0].children[0].onclick();
+        if(manual==='other')rows[1].children[0].onchange();
+      }
+      const transcript=[JSON.stringify([{word:last?'hello':'different'}])];
+      return {...await queue(),t2:{transcript}};
+    };
+    await s.renderJoint();
+    assert.equal(s.lip.variants[0].seed,2);
+    assert.equal(s.lip.repaired.seed,{none:2,current:0,other:1}[manual]);
+    assert.equal(turn.repaired,s.lip.repaired);
+    assert.equal(s.$('jointVariants').children.filter(row=>row.children[0].checked).length,1);
+  }
+});
+
+test('an edit during a queued variation disarms previously offered choices',async()=>{
+  for(const id of ['prompt','language','acting','jointVoice','voiceRef','referenceUse',
+    'jointFeather','freeActing','keepBed','retakeUnet']){
+    const s=studio(),turn=s.turn('A',1);
+    s.dialogue.turns.push(turn);s.openTurn(turn);
+    s.$('voiceRef').files=[new Blob(['A'])];
+    s.$('jointCount').value='5';
+    const queue=s.queueLipGraph;
+    let calls=0,stale;
+    s.queueLipGraph=async()=>{
+      if(++calls===3){
+        stale=s.$('jointVariants').children[0].children[0];
+        const control=s.$(id);
+        if(id==='voiceRef')control.files=[new Blob(['B'])];
+        else if(['freeActing','keepBed'].includes(id))control.checked=true;
+        else control.value='42';
+        // Check a programmatic edit as well as a browser input event.
+        if(id!=='language')control.dispatchEvent(new Event('input'));
+      }
+      return queue();
+    };
+    await assert.rejects(s.renderJoint(),/changed/,id);
+    assert.equal(calls,3);
+    stale.onchange();
+    assert.equal(s.lip.variants.length,0,id);
+    assert.equal(turn.repaired,null,id);
+    assert.equal(s.lip.repaired,null,id);
+  }
+});
+
+test('mix controls and unrelated text leave the selected sound effect intact',async()=>{
+  const s=studio();
+  s.$('repairMode').value='sfx';
+  await s.renderJoint();
+  const chosen=s.lip.repaired;
+  for(const id of ['prompt','language','jointGainDb','matchLevel']){
+    s.$(id).value='3';
+    s.$(id).dispatchEvent(new Event('input'));
+  }
+  assert.equal(s.lip.repaired,chosen);
+  assert.equal(s.lip.variants.length,2);
+  s.$('sfxPrompt').value='rain';
+  s.$('sfxPrompt').dispatchEvent(new Event('input'));
+  assert.equal(s.lip.repaired,null);
+  assert.equal(s.lip.variants.length,0);
 });
 
 test('batch rendering continues past a failed turn, stops on a source switch',async()=>{

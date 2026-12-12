@@ -11,6 +11,9 @@ Read this file and [README.md](README.md) before using or changing the studio. T
 
 ## Code map
 
+- `review_api.py`, `scene_scan.py`, `speaker_review.py` and `sync_score.py` implement local upload, shot and phrase analysis, optional within-shot speaker suggestions and CPU timing checks. Preserve the digest check before model loading. Reuse a single face trajectory and target audio when comparing variants. An uncertain estimate must not become a zero offset.
+- `web/review.js` and `web/compare.js` own waveform annotations, review profiles, preview and explicit selection. Keep the saved turn independent of preview and ranking. Animation uses manual review. Singing needs a chosen singer and advisory note protection.
+
 - `__init__.py`: localhost-only studio routes, file/path checks, export handling and `AudioRetakePikaSampler`.
 - `colour_match.py`: optional experimental full-frame color calibration for export.
 - `web/index.html`, `web/style.css`: interface and layout.

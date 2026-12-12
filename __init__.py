@@ -13,12 +13,13 @@ from aiohttp import web
 import folder_paths
 from server import PromptServer
 
+from . import review_api
 from .mouth_path import AudioRetakeMouthPath
 from .timing import shift_audio, source_audio_options
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
-ALLOWED_ASSETS = {"index.html", "app.js", "models.js", "lip.js", "sync.js", "joint.js", "acting.js", "transcript.js", "project.js", "turns.js", "style.css", "h3_audio_preset.json", "lip_preset.json"}
+ALLOWED_ASSETS = {"index.html", "review.js", "compare.js", "review.css", "app.js", "models.js", "lip.js", "sync.js", "joint.js", "acting.js", "transcript.js", "project.js", "turns.js", "style.css", "h3_audio_preset.json", "lip_preset.json"}
 routes = PromptServer.instance.routes
 NO_CACHE = {"Cache-Control": "no-cache"}  # Page and scripts must update together.
 
@@ -41,6 +42,9 @@ def local_request(request, *, write=False):
 def require_local(request, *, write=False):
     if not local_request(request, write=write):
         raise web.HTTPForbidden(text="Audio Retake Studio is available on localhost only.")
+
+
+review_api.register(routes, require_local, folder_paths)
 
 
 @routes.get("/audio-retake/")

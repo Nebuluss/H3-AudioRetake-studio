@@ -6,9 +6,22 @@ function lipRange(){readRange();if(!state.sourceFile||!state.sourceFile.type.sta
 function lipKey(range){return `pts24:${$('repairMode').value}:${state.sourceFile.name}:${state.sourceFile.size}:${range.start}:${range.end}:${lip.point?.x}:${lip.point?.y}:${$('lipDetector').value}`;}
 async function seekFrame(el,time){el.pause();if(el.readyState<1)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Could not load preview.')),10000);el.addEventListener('loadedmetadata',()=>{clearTimeout(timer);resolve();},{once:true});});if(Math.abs(el.currentTime-time)<0.001&&el.readyState>=2)return;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Could not seek this video.')),10000);el.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});el.currentTime=time;});}
 function drawSpeaker(){const c=$('speakerCanvas'),x=c.getContext('2d');x.drawImage(video,0,0,c.width,c.height);if(lip.point){x.strokeStyle='#aeffcb';x.lineWidth=Math.max(3,c.width/300);x.beginPath();x.arc(lip.point.x,lip.point.y,c.width*.014,0,2*Math.PI);x.stroke();}}
-$('lipChoose').onclick=async()=>{try{window.dispatchEvent(new Event('studio-lip-changed'));const r=lipRange();await seekFrame(video,jointMode()?r.clipStart:Math.max(r.start,(r.skip+(r.holdFirst?1:0))/24));const c=$('speakerCanvas');c.width=video.videoWidth;c.height=video.videoHeight;$('speakerArea').hidden=false;lip.pickSource=state.sourceFile;lip.pickStart=r.start;lip.pickEnd=r.end;lip.point=null;lip.track=null;lip.repaired=null;lip.pins=[];lip.refImage=null;updateFaceReferenceLabel();$('lipTrack').disabled=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;drawSpeaker();lipMsg('Click the face of the person who should speak.');}catch(e){lipMsg(e.message);}};
-$('speakerCanvas').onpointerdown=e=>{window.dispatchEvent(new Event('studio-lip-changed'));const c=e.currentTarget,r=c.getBoundingClientRect();lip.point={x:Math.round((e.clientX-r.left)*c.width/r.width),y:Math.round((e.clientY-r.top)*c.height/r.height)};drawSpeaker();lip.track=null;lip.repaired=null;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=false;lipMsg('Speaker marked. Track the face, then review the crop.');};
-async function uploadStudio(blob,name){if(blob.size>95000000)throw Error('This file is too large for the current local upload limit (95 MB).');let form=new FormData();form.append('image',blob,name);form.append('type','input');form.append('subfolder','AudioRepairStudio');let o=await(await api('/comfy/upload/image',{method:'POST',body:form})).json();if(!o.name)throw Error('ComfyUI did not accept the file.');return o.name;}
+$('lipChoose').onclick=async()=>{try{window.dispatchEvent(new Event('studio-target-changed'));window.dispatchEvent(new Event('studio-lip-changed'));const r=lipRange();await seekFrame(video,jointMode()?r.clipStart:Math.max(r.start,(r.skip+(r.holdFirst?1:0))/24));const c=$('speakerCanvas');c.width=video.videoWidth;c.height=video.videoHeight;$('speakerArea').hidden=false;lip.pickSource=state.sourceFile;lip.pickStart=r.start;lip.pickEnd=r.end;lip.point=null;lip.track=null;lip.repaired=null;lip.pins=[];lip.refImage=null;updateFaceReferenceLabel();$('lipTrack').disabled=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;drawSpeaker();lipMsg('Click the face of the person who should speak.');}catch(e){lipMsg(e.message);}};
+$('speakerCanvas').onpointerdown=e=>{window.dispatchEvent(new Event('studio-target-changed'));window.dispatchEvent(new Event('studio-lip-changed'));const c=e.currentTarget,r=c.getBoundingClientRect();lip.point={x:Math.round((e.clientX-r.left)*c.width/r.width),y:Math.round((e.clientY-r.top)*c.height/r.height)};drawSpeaker();lip.track=null;lip.repaired=null;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=false;lipMsg('Speaker marked. Track the face, then review the crop.');};
+const videoUploads=new WeakMap();
+async function uploadStudio(blob,name){
+ if(name.startsWith('source_') && blob.type.startsWith('video/')){
+   if(blob.size>512*1024**2)throw Error('Choose a video up to 512 MiB.');
+   if(!videoUploads.has(blob)){
+     const task=/^\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(extFor(name)) ? api('/studio/source?ext='+extFor(name).slice(1),{method:'POST',body:blob}).then(r=>r.json()).then(o=>o.name) : uploadSmall(blob,name);
+     videoUploads.set(blob,task);
+     task.catch(()=>videoUploads.delete(blob));
+   }
+   return videoUploads.get(blob);
+ }
+ return uploadSmall(blob,name);
+}
+async function uploadSmall(blob,name){if(blob.size>95000000)throw Error('This file is too large for the current local upload limit (95 MB).');let form=new FormData();form.append('image',blob,name);form.append('type','input');form.append('subfolder','AudioRepairStudio');let o=await(await api('/comfy/upload/image',{method:'POST',body:form})).json();if(!o.name)throw Error('ComfyUI did not accept the file.');return o.name;}
 const extFor=name=>{const m=String(name).match(/\.([a-zA-Z0-9]{1,5})$/);return m?'.'+m[1].toLowerCase():'.mp4';};
 async function queueLipGraph(graph){const out=await(await api('/comfy/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:graph,client_id:crypto.randomUUID()})})).json();if(!out.prompt_id)throw Error('ComfyUI could not start the job.');return waitResult(out.prompt_id);}
 function videoFile(outputs,nodeId){for(const n of (nodeId?[outputs[nodeId]]:Object.values(outputs)))for(const list of Object.values(n||{})){if(!Array.isArray(list))continue;for(const f of list)if(f&&/\.(mp4|webm)$/i.test(f.filename||''))return f;}throw Error('ComfyUI returned no video preview.');}
@@ -23,7 +36,7 @@ function sourceNode(path,r) {
   }};
 }
 async function localInputPath(name){const o=await(await api('/studio/info')).json();return o.comfy_input+o.path_separator+'AudioRepairStudio'+o.path_separator+name;}
-$('lipTrack').onclick=async()=>{let r;try{r=lipRange();if(!lip.point)throw Error('Choose a speaker first.');if(lip.pickSource!==state.sourceFile||lip.pickStart!==r.start||lip.pickEnd!==r.end)throw Error('The source or passage changed. Choose the speaker again.');const jobKey=lipKey(r),jobSource=state.sourceFile;$('lipTrack').disabled=true;lipMsg('Uploading the source and tracking the face…');const sourceName=await uploadStudio(state.sourceFile,'source_'+crypto.randomUUID()+extFor(state.sourceFile.name));const sourcePath=await localInputPath(sourceName);const g={'80':sourceNode(sourcePath,r),'81':trackerNode(r),'3':{'class_type':'CreateVideo','inputs':{'images':['81',0],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'4':{'class_type':'SaveVideo','inputs':{'video':['3',0],'filename_prefix':'AudioRepairStudio/track','format':'auto','codec':'auto'}},'5':{'class_type':'CreateVideo','inputs':{'images':['81',2],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'6':{'class_type':'SaveVideo','inputs':{'video':['5',0],'filename_prefix':'AudioRepairStudio/track_selection','format':'auto','codec':'auto'}}};if(!jointMode())padLipVideo(g,r);const result=await queueLipGraph(g),file=videoFile(result,'4'),markedFile=videoFile(result,'6'),blob=await fetchComfyFile(file),markedBlob=await fetchComfyFile(markedFile);if(jobSource!==state.sourceFile||jobKey!==lipKey(lipRange()))throw Error('The selection changed while tracking. Choose and track the speaker again.');if(lip.track?.url)URL.revokeObjectURL(lip.track.url);lip.track={key:lipKey(r),source:jobSource,range:r,sourceName,sourcePath,cropName:file.filename,blob,markedBlob,url:URL.createObjectURL(blob),markedUrl:URL.createObjectURL(markedBlob)};lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();$('trackVideo').src=lip.track.url;$('speakerTrackVideo').src=lip.track.markedUrl;$('trackArea').hidden=false;$('lipCompare').hidden=true;drawMask();lipMsg('Review the tracked face. Drag an ellipse around the mouth on the preview.');}catch(e){lipMsg(e.message);}finally{$('lipTrack').disabled=false;}};
+$('lipTrack').onclick=async()=>{let r;try{r=lipRange();if(!lip.point)throw Error('Choose a speaker first.');if(!jointMode()&&cutInside(scanView.data?.cuts||[],r.start,r.end))throw Error('End the selection at the cut or clear the review to track manually.');if(lip.pickSource!==state.sourceFile||lip.pickStart!==r.start||lip.pickEnd!==r.end)throw Error('The source or passage changed. Choose the speaker again.');const jobKey=lipKey(r),jobSource=state.sourceFile;$('lipTrack').disabled=true;lipMsg('Uploading the source and tracking the face…');const sourceName=await uploadStudio(state.sourceFile,'source_'+crypto.randomUUID()+extFor(state.sourceFile.name));const sourcePath=await localInputPath(sourceName);const g={'80':sourceNode(sourcePath,r),'81':trackerNode(r),'3':{'class_type':'CreateVideo','inputs':{'images':['81',0],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'4':{'class_type':'SaveVideo','inputs':{'video':['3',0],'filename_prefix':'AudioRepairStudio/track','format':'auto','codec':'auto'}},'5':{'class_type':'CreateVideo','inputs':{'images':['81',2],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'6':{'class_type':'SaveVideo','inputs':{'video':['5',0],'filename_prefix':'AudioRepairStudio/track_selection','format':'auto','codec':'auto'}}};if(!jointMode())padLipVideo(g,r);const result=await queueLipGraph(g),file=videoFile(result,'4'),markedFile=videoFile(result,'6'),blob=await fetchComfyFile(file),markedBlob=await fetchComfyFile(markedFile);if(jobSource!==state.sourceFile||jobKey!==lipKey(lipRange()))throw Error('The selection changed while tracking. Choose and track the speaker again.');if(lip.track?.url)URL.revokeObjectURL(lip.track.url);lip.track={key:lipKey(r),source:jobSource,range:r,sourceName,sourcePath,cropName:file.filename,blob,markedBlob,url:URL.createObjectURL(blob),markedUrl:URL.createObjectURL(markedBlob)};lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();$('trackVideo').src=lip.track.url;$('speakerTrackVideo').src=lip.track.markedUrl;$('trackArea').hidden=false;$('lipCompare').hidden=true;drawMask();lipMsg('Review the tracked face. Drag an ellipse around the mouth on the preview.');}catch(e){lipMsg(e.message);}finally{$('lipTrack').disabled=false;}};
 function drawMask(frame=mouthFrame()){
  $('maskFrame').textContent='FRAME '+frame;
  $('removePin').hidden=!lip.pins.some(k=>k.frame===frame);
@@ -74,7 +87,7 @@ function lipInputs() {
   const chosen=keepSourceAudio ? null : state.chosen;
   const takeIdentity=keepSourceAudio ? null : state.takes[chosen];
   if (!keepSourceAudio && !takeIdentity) throw Error('Select an audio take first.');
-  return {range, keepSourceAudio, guide, chosen, takeIdentity, refFrame:lip.refFrame,
+  return {trackKey:track.key, profile:reviewProfile(), range, keepSourceAudio, guide, chosen, takeIdentity, refFrame:lip.refFrame,
     maskKey:maskFingerprint(), offset:keepSourceAudio?0:Number($('takeOffset').value)||0,
     words:$('prompt').value.trim(),language:$('language').value.trim(),sourceName:track.sourceName};
 }
@@ -82,7 +95,8 @@ function lipInputs() {
 function verifyLipInputs(job) {
   const now=lipInputs();
   const keys=['sourceName','keepSourceAudio','refFrame','maskKey','chosen','takeIdentity','offset','words','language'];
-  if (keys.some(key=>job[key]!==now[key]) || JSON.stringify(job.guide)!==JSON.stringify(now.guide))
+  if (job.range?.start!==now.range.start || job.range?.end!==now.range.end ||
+      (job.trackKey && job.trackKey!==lip.track.key) || keys.some(key=>job[key]!==now[key]) || JSON.stringify(job.guide)!==JSON.stringify(now.guide))
     throw Error('The selection, guide or take changed. Render again.');
 }
 
@@ -118,6 +132,14 @@ One speaker talks naturally.
 
 non_diegetic_music:
 N/A`;
+  if(job.profile==='singing') {
+    g['11'].inputs.prompt=g['11'].inputs.prompt.replace('speaks with natural lip movements','sings with natural lip movements')
+      .replace('articulate the speech','articulate the lyrics')
+      .replace('speaks with mouth movements synchronized to the supplied speech','sings in time with the supplied vocal, sustaining vowels through long notes and breathing between phrases')
+      .replace('One speaker talks naturally.','One singer follows the supplied performance.');
+  } else if(job.profile==='animation') {
+    g['11'].inputs.prompt+='\nPreserve the animated character design, palette, line work and expression. Use clear drawn mouth shapes in time with the voice.';
+  }
   g['92'].inputs.filename_prefix='AudioRepairStudio/lip_repair';
   const audio=guide ? sourceAudio(r,guide) : await selectedAudio(r,true);
   async function sendAudio(buffer) {
@@ -137,24 +159,20 @@ N/A`;
   return g;
 }
 
-$('lipRender').onclick=async()=>{
+$('lipRender').onclick=async(fromBatch)=>{
+  if($('lipRender').disabled || (batch.running && fromBatch!==batch))return;
   try {
     $('lipRender').disabled=true;
     if(jointMode())return await renderJoint();
-    const job=lipInputs();
+    const track=lip.track, turn=turnAtSelection(), stem=tracks.stem, job=lipInputs();
+    if(cutInside(scanView.data?.cuts||[],job.range.start,job.range.end))
+      throw Error('This selection crosses a detected shot change. End at the cut or clear the review after checking.');
     lipMsg('Preparing the audio guide and mouth mask…');
     const graph=await makeLipGraph(job);
     verifyLipInputs(job);
-    lipMsg('Rendering the selected mouth area in ComfyUI. This can take several minutes…');
-    const outputs=await queueLipGraph(graph),file=videoFile(outputs,'92'),blob=await fetchComfyFile(file);
-    verifyLipInputs(job);
-    if(lip.repaired?.url)URL.revokeObjectURL(lip.repaired.url);
-    lip.repaired={...job,file,blob,url:URL.createObjectURL(blob),graph};
-    $('compareOriginal').src=state.sourceUrl;
-    $('compareRepaired').src=lip.repaired.url;
-    $('lipCompare').hidden=false;
-    lipMsg('Repair ready. Compare the videos before exporting.');
-    window.dispatchEvent(new Event('studio-lip-rendered'));
+    if(track!==lip.track || turn!==turnAtSelection() || stem!==tracks.stem || job.profile!==reviewProfile())
+      throw Error('The active passage, profile or face changed. Render again.');
+    await renderLipVariants(job,graph);
   } catch(e) { lipMsg(e.message); }
   finally { $('lipRender').disabled=false; }
 };
@@ -173,10 +191,12 @@ $('lipExport').onclick=async()=>{
       verifyLipInputs({...current,...job});
     } else verifyLipInputs(job);
     if(tracksOn() && !job.keepSourceAudio)return await exportTracks();
-    const r=job.range, file=state.sourceFile;
+    const r=job.range, file=state.sourceFile, fade=$('fade').value, track=lip.track;
     function checkExport() {
-      if (file!==state.sourceFile || job!==lip.repaired)
+      if (file!==state.sourceFile || job!==lip.repaired || track!==lip.track ||
+          (!job.keepSourceAudio && fade!==$('fade').value))
         throw Error('The active repair changed. Open the intended passage and export again.');
+      if(job.keepSourceAudio!==undefined)verifyLipInputs(job);
     }
     const args={source:lip.track.sourceName,repair:job.file.filename,start:r.start,end:r.end,
       clipStart:r.clipStart,matchColors:$('matchColors').checked};

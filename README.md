@@ -44,7 +44,35 @@ The Pika sampler node bundled here follows an experimental six-step ComfyUI sche
 | You already have a different recording | **Lip-sync a chosen take** | The take drives the repair and replaces the selected audio. |
 | Speech needs replacing but the face is fine | **Voice only** | Regenerates speech and tries to copy the picture. |
 
-After updating, restart ComfyUI for the new routes and **Audio Retake - Mouth Path** node. Refresh the studio tab. Use a recent VideoHelperSuite with `VHS_LoadVideoFFmpegPath`. Re-track older saved passages before rendering again. The only new optional model is YuNet for suggesting motion pins. The manual tools work without it.
+After updating, restart ComfyUI for the new routes and **Audio Retake - Mouth Path** node. Refresh the studio tab. Use a recent VideoHelperSuite with `VHS_LoadVideoFFmpegPath`. Re-track older saved passages before rendering again.
+
+### Review a video before repairing it
+
+Open **Sync review**, choose a profile and click **Scan video**. The waveform shows cuts, possible lines, issues and protected regions. Click a line to select it. **Only issues** filters the list. Review short pauses, quick changes of speaker and dissolves by ear and eye. A detected line is a window of sound, not a transcript. Scanning does not edit your project or start an H3 job.
+
+| Profile | How to review |
+|---|---|
+| Dialogue | The scan checks eligible lines for a visible speaker and an estimated timing correction. The suggestion applies to one shot with one or two faces. **Use this face** places a point for tracking. Check it before rendering. If uncertain, select the face yourself and click **Check selection**. |
+| Singing | Split tracks first for a clearer read of the original **Voices** stem. The scan joins short gaps up to 320 ms and highlights continuing vocal energy during speech-detector gaps. Choose the singer manually before **Check selection**. Listen to the beginnings and ends of vowels and breaths. Protection is advisory. Music can mask breaths, and speech-based timing can be unreliable for singing. |
+| Animation | Use the cut and sound markers, then choose the target by hand. Compare the drawn mouth shapes, holds and closures visually. Automatic face selection and timing scores are disabled. |
+
+Keep a check within one shot of about seven seconds or less. Use **End at cut** to trim a selection at a detected boundary. Timing is estimated in 40 ms steps. An unreliable result stays unscored. Confidence is not a probability. **Fill audio delay** copies the signed correction into the delay controls. A negative value advances sound. The delay export affects the **whole mix**, so verify several passages before using it. For a single bad mouth, keep the mix and repair the picture.
+
+The local source uploader accepts video files up to 512 MiB. A scan covers up to 10 minutes and 72,000 frames, with up to 256 suggested passages. Split longer sources first. The review runs locally on CPU. **Stop after this line** ends the sequence of face checks after the current one. Repeated checks may leave intermediate files in the local studio folders.
+
+#### Optional analysis models
+
+No automatic model downloads are performed by Sync review. With FFmpeg, FFprobe and NumPy alone, you can scan cuts and audio energy and compare previews manually.
+
+- If installed, the bundled Silero VAD v6 asset in `faster-whisper` with ONNX Runtime provides speech boundaries. Otherwise review the energy-based suggestions manually.
+- For face suggestions install OpenCV with `FaceDetectorYN` and place [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) at `ComfyUI/models/opencv_face/face_detection_yunet_2023mar.onnx`.
+- Timing also needs a recent PyTorch and the original [SyncNet v2 weights](https://www.robots.ox.ac.uk/~vgg/software/lipsync/data/syncnet_v2.model) at `ComfyUI/models/syncnet/syncnet_v2.model`. See [Oxford's research terms and citation](https://www.robots.ox.ac.uk/~vgg/software/lipsync/) before use. The loader checks SHA-256 `961e8696f888fce4f3f3a6c3d5b3267cf5b343100b238e79b2659bff2c605442` before loading the state dictionary. The weights are not included.
+
+#### Compare lip repairs
+
+1. Add the passage as a turn if you want to save the decision in a project. Track the face and mark the mouth. When repairing lips to the source sound or a chosen audio take, set **Lip variants** to 1–4. Each extra variant runs another H3 job with a different seed. Batch rendering still runs one lip repair per turn.
+2. Compare **Original** and the previews at the same playback position. The timing check reuses the source face trajectory and the same target audio across candidates. The smallest absolute residual comes first, then the smaller distance at zero shift. Unscored takes remain available. Look for identity changes, flicker, bad closures and audible cuts even on the first result.
+3. For multiple previews, select **Use this variant** before exporting. A single render is selected automatically. Remeasuring or previewing a different take does not change your decision. Save the project after choosing. Only the accepted repair and turn settings persist, so decide before changing inputs, switching turns or reloading. The separate audio and joint retake workflows retain their existing word checks.
 
 ### Correct delay or steady drift without generation
 
@@ -122,9 +150,11 @@ This is an early community prototype, tested with a local Windows/NVIDIA setup. 
 
 ## Local checks
 
-Run `node --test tests/cuts.test.js tests/sync.test.js tests/turns.test.js` with Node.js 18+ and `python -m unittest discover -s tests -v` in the ComfyUI Python environment with recent FFmpeg and FFprobe on PATH. The tests generate small synthetic fixtures. They check timing, mask interpolation, motion suggestions with simulated detections, stream preservation, interval boundaries, turn isolation and invalid inputs. Assess actual H3 results separately on a short tracked shot.
+Run `node --test tests/cuts.test.js tests/sync.test.js tests/turns.test.js tests/review.test.js` with Node.js 18+ and `python -m unittest discover -s tests -v` in the ComfyUI Python environment with recent FFmpeg and FFprobe on PATH. Synthetic fixtures cover timing, masks, motion suggestions, cut and silence handling, speaker abstention, missing models, ranking, explicit selection, stream preservation, turn isolation and invalid inputs. Assess actual H3 results separately on a short tracked shot.
 
 ## Acknowledgements
+
+The timing network adapts [SyncNet Python](https://github.com/joonson/syncnet_python) under its [MIT notice](LICENSE-SyncNet.md). J. S. Chung and A. Zisserman, *Out of time: automated lip sync in the wild*, ACCV Workshops, 2016.
 
 Special thanks to [Alisson Anjos](https://github.com/alisson-anjos) for [Henge](https://github.com/alisson-anjos/Henge), whose friendly interface helped inspire this studio, and to [seitanism](https://github.com/seitanism) for [ComfyUI-H3-Motion-Context-MultiRef](https://github.com/seitanism/ComfyUI-H3-Motion-Context-MultiRef) and its H3 audio/video tools.
 
