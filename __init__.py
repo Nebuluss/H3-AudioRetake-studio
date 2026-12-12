@@ -13,9 +13,12 @@ from aiohttp import web
 import folder_paths
 from server import PromptServer
 
+from .mouth_path import AudioRetakeMouthPath
+from .timing import shift_audio, source_audio_options
+
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
-ALLOWED_ASSETS = {"index.html", "app.js", "models.js", "lip.js", "joint.js", "acting.js", "transcript.js", "project.js", "turns.js", "style.css", "h3_audio_preset.json", "lip_preset.json"}
+ALLOWED_ASSETS = {"index.html", "app.js", "models.js", "lip.js", "sync.js", "joint.js", "acting.js", "transcript.js", "project.js", "turns.js", "style.css", "h3_audio_preset.json", "lip_preset.json"}
 routes = PromptServer.instance.routes
 NO_CACHE = {"Cache-Control": "no-cache"}  # Page and scripts must update together.
 
@@ -77,7 +80,10 @@ def safe_file(root, name):
 
 def build_export(args):
     source = safe_file(folder_paths.get_input_directory(), args.get("source"))
-    audio = safe_file(folder_paths.get_input_directory(), args.get("audio"))
+    keep_audio = args.get("keepSourceAudio", False)
+    if not isinstance(keep_audio, bool) or (keep_audio and args.get("audio") is not None):
+        raise ValueError("Choose either the source soundtrack or a mixed audio file.")
+    audio = None if keep_audio else safe_file(folder_paths.get_input_directory(), args.get("audio"))
     turns = args.get("turns")
     if turns is None:
         turns = [{"repair": args.get("repair"), "start": args.get("start"), "end": args.get("end"), "clipStart": args.get("clipStart")}]
@@ -110,8 +116,10 @@ def build_export(args):
     try:
         with tempfile.TemporaryDirectory(prefix="audio-retake-") as tmp:
             resolved = [item for item in resolved if item[0]]
+            if not resolved and keep_audio:
+                raise ValueError("Choose a picture repair to keep the source soundtrack.")
             if not resolved:
-                base = ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+                base = ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-aac_coder", "fast", "-movflags", "+faststart"]
                 proc = subprocess.run(base + ["-c:v", "copy", str(output / name)], capture_output=True, text=True, timeout=1200, creationflags=flags)
                 if proc.returncode:
                     proc = subprocess.run(base + ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(output / name)], capture_output=True, text=True, timeout=1200, creationflags=flags)
@@ -125,13 +133,19 @@ def build_export(args):
             cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
             for repair, _, _, _ in resolved:
                 cmd += ["-i", str(repair)]
-            cmd += ["-i", str(audio)]
+            if keep_audio:
+                audio_map = "0:a:0"
+                audio_options = source_audio_options(source, flags)
+            else:
+                cmd += ["-i", str(audio)]
+                audio_map = f"{len(resolved)+1}:a:0"
+                audio_options = ["-c:a", "aac", "-b:a", "192k", "-aac_coder", "fast"]
             filters, previous = [], "0:v"
             for i, (_, start, end, clip_start) in enumerate(resolved):
                 filters.append(f"[{i+1}:v]scale={w}:{h}:flags=lanczos,setpts=PTS-STARTPTS+{clip_start:.9f}/TB[repair{i}]")
-                filters.append(f"[{previous}][repair{i}]overlay=0:0:eof_action=pass:repeatlast=0:enable=\'between(t,{start:.9f},{end:.9f})\'[stage{i}]")
+                filters.append(f"[{previous}][repair{i}]overlay=0:0:eof_action=pass:repeatlast=0:enable=\'gte(t,{start:.9f})*lt(t,{end:.9f})\'[stage{i}]")
                 previous = f"stage{i}"
-            cmd += ["-filter_complex", ";".join(filters), "-map", f"[{previous}]", "-map", f"{len(resolved)+1}:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output / name)]
+            cmd += ["-filter_complex", ";".join(filters), "-map", f"[{previous}]", "-map", audio_map, "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", *audio_options, "-movflags", "+faststart", str(output / name)]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, creationflags=flags)
             if proc.returncode:
                 raise RuntimeError("Video export failed: " + proc.stderr[-1200:])
@@ -141,6 +155,20 @@ def build_export(args):
     return "/audio-retake/api/result/" + name
 
 
+def build_shift(args):
+    source = safe_file(folder_paths.get_input_directory(), args.get("source"))
+    output = Path(folder_paths.get_output_directory()) / "AudioRepairStudio" / "exports"
+    output.mkdir(parents=True, exist_ok=True)
+    dest = output / (uuid.uuid4().hex + ".mp4")
+    try:
+        shift_audio(source, dest, args.get("offsetMs"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+    return "/audio-retake/api/result/" + dest.name
+
+
+@routes.post("/audio-retake/api/shift")
 @routes.post("/audio-retake/api/export")
 @routes.post("/audio-retake/api/export-turns")
 async def export(request):
@@ -151,7 +179,7 @@ async def export(request):
         args = await request.json()
         if not isinstance(args, dict):
             raise ValueError("Invalid export request.")
-        url = await asyncio.to_thread(build_export, args)
+        url = await asyncio.to_thread(build_shift if request.path.endswith("/shift") else build_export, args)
         return web.json_response({"url": url})
     except (ValueError, KeyError, TypeError, FileNotFoundError, RuntimeError, subprocess.SubprocessError) as exc:
         return web.json_response({"error": str(exc)}, status=400)
@@ -261,5 +289,5 @@ class AudioRetakeTranscribe:
         return {"ui": {"transcript": [json.dumps(words, ensure_ascii=False)]}, "result": (text,)}
 
 
-NODE_CLASS_MAPPINGS = {"AudioRetakePikaSampler": AudioRetakePikaSampler, "AudioRetakeTimedMask": AudioRetakeTimedMask, "AudioRetakeTranscribe": AudioRetakeTranscribe}
-NODE_DISPLAY_NAME_MAPPINGS = {"AudioRetakePikaSampler": "Audio Retake - Pika H3 Flex (experimental)", "AudioRetakeTimedMask": "Audio Retake - Timed AV Mask", "AudioRetakeTranscribe": "Audio Retake - Transcribe Words"}
+NODE_CLASS_MAPPINGS = {"AudioRetakeMouthPath": AudioRetakeMouthPath, "AudioRetakePikaSampler": AudioRetakePikaSampler, "AudioRetakeTimedMask": AudioRetakeTimedMask, "AudioRetakeTranscribe": AudioRetakeTranscribe}
+NODE_DISPLAY_NAME_MAPPINGS = {"AudioRetakeMouthPath": "Audio Retake - Mouth Path", "AudioRetakePikaSampler": "Audio Retake - Pika H3 Flex (experimental)", "AudioRetakeTimedMask": "Audio Retake - Timed AV Mask", "AudioRetakeTranscribe": "Audio Retake - Transcribe Words"}
