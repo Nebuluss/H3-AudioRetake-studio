@@ -16,7 +16,7 @@ Read this file and [README.md](README.md) before using or changing the studio. T
 - `web/index.html`, `web/style.css`: interface and layout.
 - `web/app.js`: source loading, waveform, audio generation, take management and audio export.
 - `web/models.js`: detects installed model options and maps selections into graphs.
-- `web/sync.js`, `timing.py`, `mouth_path.py`: source-audio guidance, visual end padding, whole-source audio slip and per-frame oval interpolation. The guide offset changes what H3 hears. The slip tool changes the output sound and never calls H3. Test commands are in the README.
+- `web/sync.js`, `timing.py`, `mouth_path.py`, `mouth_suggest.py` handle source-audio guidance, shot boundaries, audio delay and linear drift, oval interpolation and optional YuNet motion pins. The guide offset changes what H3 hears. The delay tool changes the output sound and never calls H3. The suggestion inspects only the chosen face crop and cannot estimate audio delay. Test commands are in the README.
 - `web/lip.js`: face selection/tracking, manually drawn oval mask, reference frame, repair, comparison and video export.
 - `web/joint.js`: joint retake (one H3 pass for voice and mouth, with `AudioRetakeTimedMask` limiting both noise masks to the interval), its audio mix and export. It runs at full denoise; a fractional video mask can print a latent grid unless the model is patched as in `H3PerFrameDenoise`.
   Redo the SFX is the `sfx` repair mode in the same file: `sfxRange()` lets the whole clip fill the window and repeats the last frame to reach the 5 + 17n grid, the video mask stays at zero, and `sfxPrompt()` holds the sound. Suggestions call Ollama from the browser with frames from `clipFrames()`.

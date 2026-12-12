@@ -75,7 +75,13 @@ async function uploadVoiceReference(){const file=$('voiceRef').files[0];return f
 // Face tracking is optional for a voice-only retake; without it H3 sees the scaled full frame.
 async function jointSource(){
  if(lip.track)return {name:lip.track.sourceName,path:lip.track.sourcePath};
- if(lip.upload?.file!==state.sourceFile){const name=await uploadStudio(state.sourceFile,'source_'+crypto.randomUUID()+extFor(state.sourceFile.name));lip.upload={file:state.sourceFile,name,path:await localInputPath(name)};}
+ const file=state.sourceFile;
+ if(lip.upload?.file!==file){
+  const name=await uploadStudio(file,'source_'+crypto.randomUUID()+extFor(file.name));
+  const path=await localInputPath(name);
+  if(file!==state.sourceFile)throw Error('The source changed while uploading. Render again.');
+  lip.upload={file,name,path};
+ }
  return lip.upload;
 }
 async function blankMask(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,64,64);return new Promise(resolve=>c.toBlob(resolve,'image/png'));}
@@ -114,7 +120,44 @@ function wordsOf(text){return String(text).toLowerCase().normalize('NFKD').repla
 function wordMatch(expected,heard){const a=wordsOf(expected),b=wordsOf(heard);if(!a.length)return 0;let row=b.map((_,j)=>j+1);row.unshift(0);a.forEach((w,i)=>{let previous=row[0];row[0]=i+1;b.forEach((v,j)=>{const cost=Math.min(row[j+1]+1,row[j]+1,previous+(w===v?0:1));previous=row[j+1];row[j+1]=cost;});});return Math.max(0,1-row[b.length]/a.length);}
 function heardWords(outputs){try{return JSON.parse(outputs.t2.transcript[0]).map(w=>w.word).join(' ');}catch{return '';}}
 const audioOutput=(outputs,id)=>outputs[id]?.audio?.[0];
-function useVariant(variant){if(lip.repaired?.url&&!lip.variants.some(v=>v.url===lip.repaired.url))URL.revokeObjectURL(lip.repaired.url);lip.repaired=variant;$('compareOriginal').src=state.sourceUrl;$('compareRepaired').src=variant.url;$('lipCompare').hidden=false;renderVariants();window.dispatchEvent(new Event('studio-lip-rendered'));}
+// Variations belong to one render in one passage. Keep this identity outside
+// the saved repair: it references the live source, track and dialogue turn.
+let variantJob=null;
+function resetJointVariants(){
+ variantJob=null;
+ for(const v of lip.variants)if(v.url!==lip.repaired?.url&&!dialogue.turns.some(t=>t.repaired?.url===v.url))URL.revokeObjectURL(v.url);
+ lip.variants=[];
+ renderVariants();
+}
+function sameJointPassage(job){
+ return job && job===variantJob && job.source===state.sourceFile && job.mode===$('repairMode').value
+  && job.range.start===state.start && job.range.end===state.end && job.turn===turnAtSelection()
+  && job.track===lip.track && job.stem===tracks.stem && job.maskKey===maskFingerprint() && job.refFrame===lip.refFrame;
+}
+window.addEventListener('studio-selection-changed',()=>{
+ if(variantJob && (variantJob.range.start!==state.start || variantJob.range.end!==state.end))resetJointVariants();
+ if(lip.repaired?.joint && (lip.repaired.range.start!==state.start || lip.repaired.range.end!==state.end)){
+  lip.repaired=null;
+  $('lipCompare').hidden=true;
+ }
+});
+window.addEventListener('studio-lip-changed',resetJointVariants);
+function useVariant(variant){
+ const job=variantJob;
+ if(!lip.variants.includes(variant)||!sameJointPassage(job)){
+  lipMsg('This variation belongs to another passage or setup. Render again.');
+  return;
+ }
+ if(lip.repaired?.url&&!lip.variants.some(v=>v.url===lip.repaired.url))URL.revokeObjectURL(lip.repaired.url);
+ lip.repaired=variant;
+ $('compareOriginal').src=state.sourceUrl;
+ $('compareRepaired').src=variant.url;
+ $('lipCompare').hidden=false;
+ renderVariants();
+ window.dispatchEvent(new Event('studio-lip-rendered'));
+ // With split tracks the first successful result creates a turn synchronously.
+ if(!job.turn && tracksOn())job.turn=turnAtSelection();
+}
 function renderVariants(){
  const list=$('jointVariants');list.replaceChildren();list.hidden=lip.variants.length<2&&!lip.variants[0]?.heard;
  for(const variant of lip.variants){const row=document.createElement('label');row.className='variant'+(variant===lip.repaired?' selected':'');const radio=document.createElement('input');radio.type='radio';radio.name='variant';radio.checked=variant===lip.repaired;radio.onchange=()=>useVariant(variant);const text=document.createElement('span');text.textContent=variant.range.sfx?`Seed ${variant.seed}`:`Seed ${variant.seed} · ${Math.round(variant.score*100)}% words · ${variant.heard||'nothing heard'}`;row.append(radio,text);list.append(row);}
@@ -125,14 +168,27 @@ async function renderJoint(){
  const clash=tracksOn()&&passageClash(r.start,r.end,laneOf($('repairMode').value),turnAtSelection());if(clash)throw Error(`This passage overlaps ${clash.speaker} on the same track. Open that passage or change the selection.`);
  if($('repairMode').value==='joint'||lip.track){if(!lip.track||lip.track.source!==state.sourceFile||lip.track.key!==lipKey(r))throw Error('The passage or speaker changed. Track the face again.');}
  if(!voice&&!lip.mask)throw Error('Draw a mouth mask on the tracked face first.');
- lipMsg('Preparing the retake…');const maskKey=maskFingerprint(),refFrame=lip.refFrame,seed=Number($('seed').value)||0,count=Number($('jointCount').value)||1,{graph,sourceName}=await jointGraph(r);
- lip.variants=[];renderVariants();
+ lipMsg('Preparing the retake…');
+ const maskKey=maskFingerprint(),refFrame=lip.refFrame,seed=Number($('seed').value)||0,count=Number($('jointCount').value)||1;
+ resetJointVariants();
+ const job={source:state.sourceFile,mode:$('repairMode').value,range:r,turn:turnAtSelection(),track:lip.track,stem:tracks.stem,maskKey,refFrame};
+ variantJob=job;
+ function verify(){
+  if(!sameJointPassage(job)||line!==$(sfx?'sfxPrompt':'prompt').value.trim())
+   throw Error('The source, passage, mode or words changed while rendering. Render again.');
+ }
+ const {graph,sourceName}=await jointGraph(r);
+ verify();
  for(let i=0;i<count;i++){
   lipMsg(`Rendering variation ${i+1} of ${count} · seed ${seed+i}. This can take a few minutes…`);
   const g=structuredClone(graph);g['13'].inputs.noise_seed=seed+i;
-  const outputs=await queueLipGraph(g),file=videoFile(outputs,'92'),sound=audioOutput(outputs,'97');if(!sound)throw Error('ComfyUI returned no generated audio.');
-  if(lip.track&&lip.track.key!==lipKey(lipRange())||!lip.track&&(r.start!==state.start||r.end!==state.end)||maskKey!==maskFingerprint()||refFrame!==lip.refFrame)throw Error('The selection changed while rendering. Render again.');
-  const heard=heardWords(outputs),blob=await fetchComfyFile(file),variant={seed:seed+i,heard,score:sfx?1:wordMatch(line,heard),file,blob,url:URL.createObjectURL(blob),range:r,joint:await fetchComfyFile(sound),voice:audioOutput(outputs,'s4')?await fetchComfyFile(audioOutput(outputs,'s4')):null,bed:audioOutput(outputs,'s5')?await fetchComfyFile(audioOutput(outputs,'s5')):null,voiceOnly:voice,sourceName,chosen:state.chosen,takeIdentity:state.takes[state.chosen],offset:Number($('takeOffset').value)||0,maskKey,refFrame,graph:g};
+  const outputs=await queueLipGraph(g);
+  verify();
+  const file=videoFile(outputs,'92'),sound=audioOutput(outputs,'97');
+  if(!sound)throw Error('ComfyUI returned no generated audio.');
+  const [blob,joint,speech,bed]=await Promise.all([file,sound,audioOutput(outputs,'s4'),audioOutput(outputs,'s5')].map(f=>f?fetchComfyFile(f):null));
+  verify();
+  const heard=heardWords(outputs),variant={seed:seed+i,heard,score:sfx?1:wordMatch(line,heard),file,blob,url:URL.createObjectURL(blob),range:r,joint,voice:speech,bed,voiceOnly:voice,sourceName,chosen:state.chosen,takeIdentity:state.takes[state.chosen],offset:Number($('takeOffset').value)||0,maskKey,refFrame,graph:g};
   lip.variants.push(variant);lip.variants.sort((a,b)=>b.score-a.score);useVariant(lip.variants[0]);
  }
  lipMsg(sfx?'Sound ready. Listen to each variation before exporting.':'Retake ready. The best word match is selected; listen to each variation before exporting.');
@@ -159,14 +215,18 @@ async function placeRetake(lanes,repaired,r,pending){
 }
 async function exportJoint(){
  if(tracksOn())return exportTracks();
- const r={...lip.repaired.range,gainDb:retakeDb()},out=copyBuffer(state.buffer);
- lipMsg('Mixing the retake and exporting the full video…');await jointMixInto(out,lip.repaired,r,dialogue.turns.filter(t=>t.id!==dialogue.active));
+ const file=state.sourceFile,repair=lip.repaired,matchColors=$('matchColors').checked;
+ const r={...repair.range,gainDb:retakeDb()},out=copyBuffer(state.buffer);
+ lipMsg('Mixing the retake and exporting the full video…');await jointMixInto(out,repair,r,dialogue.turns.filter(t=>t.id!==dialogue.active));
+ checkExportSource(file);
  const audioName=await uploadStudio(wav(out),'full_audio_'+crypto.randomUUID()+'.wav'),span=jointSpan(r);
- const response=await(await api('/studio/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:lip.repaired.sourceName,repair:lip.repaired.voiceOnly?null:lip.repaired.file.filename,audio:audioName,start:span.start,end:span.end,clipStart:r.clipStart,matchColors:$('matchColors').checked})})).json();
+ checkExportSource(file);
+ const response=await(await api('/studio/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:repair.sourceName,repair:repair.voiceOnly?null:repair.file.filename,audio:audioName,start:span.start,end:span.end,clipStart:r.clipStart,matchColors})})).json();
+ checkExportSource(file);
  const a=document.createElement('a');a.href=response.url;a.download=r.sfx?'new-sound.mp4':'joint-retake.mp4';a.click();lipMsg(r.sfx?'Full video exported. Watch it through: check that the sounds land on the actions.':'Full video exported. Review the words, the mouth and the transitions.');
 }
 function syncRepairMode(){const joint=jointMode(),voice=voiceOnly(),sfx=sfxMode();$('jointFields').hidden=!joint;$('sfxFields').hidden=!sfx;$('faceDirection').hidden=voice;$('lipRender').textContent=sfx?'Render sound':voice?'Render voice':'3  Render lip-sync';$('voiceTrackHint').hidden=!voice||sfx;$('lipPanel').classList.toggle('sfx',sfx);$('lipPanel').classList.toggle('no-track',voice);document.querySelectorAll('[data-redo]').forEach(b=>b.classList.toggle('active',(b.dataset.redo==='sfx')===sfx));syncSourcePanel();if(sfx)loadVisionModels();}
-$('repairMode').addEventListener('change',()=>{syncRepairMode();$('keepBed').checked=$('repairMode').value==='joint';window.dispatchEvent(new Event('studio-lip-changed'));lip.track=null;lip.repaired=null;lip.variants=[];renderVariants();$('trackArea').hidden=true;$('lipCompare').hidden=true;lipMsg({joint:'Joint retake: enter the words under Audio takes, then choose and track the speaker.',voice:'Voice only: enter the words, then render. Tracking the face is optional and gives H3 a closer view of the lips.',offscreen:'Off-screen voice: enter the words, then render. The picture stays untouched.',source:'Keep the original audio. Choose and track the face to repair.',lip:'Lip-sync: choose a take, then choose and track the speaker.',sfx:'Redo the SFX: render as it is for the natural sound of the shot, or describe what you want first. Drag on the waveform to redo only one passage.'}[$('repairMode').value]);});
+$('repairMode').addEventListener('change',()=>{syncRepairMode();$('keepBed').checked=$('repairMode').value==='joint';window.dispatchEvent(new Event('studio-lip-changed'));lip.track=null;lip.repaired=null;$('trackArea').hidden=true;$('lipCompare').hidden=true;lipMsg({joint:'Joint retake: enter the words under Audio takes, then choose and track the speaker.',voice:'Voice only: enter the words, then render. Tracking the face is optional and gives H3 a closer view of the lips.',offscreen:'Off-screen voice: enter the words, then render. The picture stays untouched.',source:'Keep the original audio. Choose and track the face to repair.',lip:'Lip-sync: choose a take, then choose and track the speaker.',sfx:'Redo the SFX: render as it is for the natural sound of the shot, or describe what you want first. Drag on the waveform to redo only one passage.'}[$('repairMode').value]);});
 let lineMode='lip';
 function selectClip(){if(!state.buffer)return;state.start=0;state.end=Math.min(state.buffer.duration,JOINT_MAX_FRAMES/24);syncSelection();}
 function setRepairMode(mode){if(mode===$('repairMode').value)return;if(mode==='sfx')lineMode=$('repairMode').value;$('repairMode').value=mode;$('repairMode').dispatchEvent(new Event('change'));}

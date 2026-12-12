@@ -55,6 +55,33 @@ async def info(request):
     return web.json_response({"comfy_input": folder_paths.get_input_directory(), "path_separator": __import__("os").sep})
 
 
+def build_suggestion(args):
+    """Only inspect the tracked crop created by this studio on this machine."""
+    name = args.get("crop")
+    if not isinstance(name, str) or not re.fullmatch(r"track_[0-9]+_?\.(?:mp4|webm)", name):
+        raise ValueError("Track the face again to create a local face preview.")
+    crop = safe_file(folder_paths.get_output_directory(), name)
+    model = Path(folder_paths.models_dir) / "opencv_face" / "face_detection_yunet_2023mar.onnx"
+    if not model.is_file():
+        raise ValueError("YuNet is optional. Place face_detection_yunet_2023mar.onnx in models/opencv_face or pin the oval by hand.")
+    from .mouth_suggest import suggest_path
+    return suggest_path(crop, model, args.get("oval"), args.get("anchor"), args.get("frames"))
+
+
+@routes.post("/audio-retake/api/suggest-mouth")
+async def suggest_mouth(request):
+    require_local(request, write=True)
+    try:
+        if request.content_type != "application/json" or not 0 < (request.content_length or 0) <= 4096:
+            raise ValueError("Invalid tracking request.")
+        args = await request.json()
+        if not isinstance(args, dict):
+            raise ValueError("Invalid tracking request.")
+        return web.json_response(await asyncio.to_thread(build_suggestion, args))
+    except (ValueError, KeyError, TypeError, FileNotFoundError, RuntimeError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
 @routes.get("/audio-retake/api/result/{name}")
 async def result(request):
     require_local(request)
@@ -161,7 +188,8 @@ def build_shift(args):
     output.mkdir(parents=True, exist_ok=True)
     dest = output / (uuid.uuid4().hex + ".mp4")
     try:
-        shift_audio(source, dest, args.get("offsetMs"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        shift_audio(source, dest, args.get("offsetMs"), getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    end_offset_ms=args.get("endOffsetMs"))
     except Exception:
         dest.unlink(missing_ok=True)
         raise

@@ -31,7 +31,21 @@ $('takeFile').onchange=e=>{for(const f of e.target.files)addTake(f,f.name);e.tar
 $('workflow').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const obj=JSON.parse(await f.text());if(!obj||Array.isArray(obj)||obj.nodes||typeof obj!=='object')throw Error('Expected API format: a JSON object keyed by node ID.');state.workflow=obj;state.preset=false;refreshPrompt();$('workflowName').textContent=f.name;$('presetNote').textContent='Custom workflow loaded. Check its prompt and seed mappings below.';message('Workflow loaded. Map the prompt and seed fields.');}catch(err){state.workflow=null;$('workflowName').textContent='Invalid workflow';message(err.message);}};
 async function checkConnection(){try{const r=await fetch('/system_stats');if(!r.ok){$('connection').textContent='● ComfyUI offline';$('connection').classList.add('off');return;}$('connection').textContent='● ComfyUI connected';$('connection').classList.remove('off');}catch{$('connection').textContent='● Studio disconnected';$('connection').classList.add('off');}}$('connect').onclick=checkConnection;checkConnection();
 function setInput(graph,nodeId,input,value,required){if(!nodeId&&!input&&!required)return;if(!nodeId||!input||!graph[nodeId]||!graph[nodeId].inputs||!(input in graph[nodeId].inputs))throw Error(`Mapping not found: node ${nodeId || '?'} / input ${input || '?'}. Check the API workflow.`);if(Array.isArray(graph[nodeId].inputs[input]))throw Error(`Node ${nodeId} / ${input} is connected to another node. Map the upstream direct input instead.`);graph[nodeId].inputs[input]=value;}
-async function api(url,options){let r;const path=url.startsWith('/comfy/')?url.slice(6):url.startsWith('/studio/')?'/audio-retake/api/'+url.slice(8):url;try{r=await fetch(path,options);}catch(e){throw Error('Studio connection lost. Check that ComfyUI is running, then try again. If generation started, check the ComfyUI queue before retrying.');}if(!r.ok){if(r.status===502)throw Error('The studio is running, but cannot reach ComfyUI. Start ComfyUI and try again.');const msg=await r.text();throw Error(`ComfyUI returned ${r.status}: ${msg.slice(0,600)}`);}return r;}
+async function api(url,options) {
+ const path=url.startsWith('/comfy/')?url.slice(6):url.startsWith('/studio/')?'/audio-retake/api/'+url.slice(8):url;
+ let r;
+ try { r=await fetch(path,options); }
+ catch { throw Error('Studio connection lost. Check that ComfyUI is running, then try again. If generation started, check the ComfyUI queue before retrying.'); }
+ if (r.ok) return r;
+ if (r.status===502) throw Error('The studio is running, but cannot reach ComfyUI. Start ComfyUI and try again.');
+ const msg=await r.text();
+ if (path.startsWith('/audio-retake/api/')) {
+   let detail;
+   try { detail=JSON.parse(msg).error; } catch { /* Older servers may return plain text. */ }
+   if (typeof detail==='string' && detail) throw Error(detail.slice(0,600));
+ }
+ throw Error(`ComfyUI returned ${r.status}: ${msg.slice(0,600)}`);
+}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitResult(id){for(let n=0;n<1200;n++){await sleep(1500);let history=await (await api('/comfy/history/'+encodeURIComponent(id))).json();let item=history[id];if(!item)continue;if(item.status&&item.status.status_str==='error')throw Error('Workflow failed: '+JSON.stringify(item.status.messages||[]).slice(0,500));if(item.outputs)return item.outputs;}throw Error('Timed out waiting for ComfyUI. Check its queue.');}
 function outputFiles(outputs){let found=[];for(const node of Object.values(outputs)){for(const value of Object.values(node||{})){if(!Array.isArray(value))continue;for(const file of value){if(file&&typeof file.filename==='string'&&/\.(wav|mp3|flac|ogg|opus|m4a|aac)$/i.test(file.filename))found.push(file);}}}return found;}

@@ -31,5 +31,7 @@
 .sync-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
 .sync-row input{width:90px;background:#0d1411;border:1px solid #445e52;color:#e3f7ea;padding:7px;border-radius:6px}
 .sync-row a{color:#a6f5bf;text-decoration:underline}
+.drift-toggle{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;cursor:pointer}
+.drift-toggle input{width:auto;margin:0;accent-color:#a6f5bf}
 #slipVideo{width:100%;max-height:380px;background:#0b0e0d;border-radius:7px}
 .sync-panel [hidden],#sourceFields[hidden]{display:none}

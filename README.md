@@ -38,18 +38,20 @@ The Pika sampler node bundled here follows an experimental six-step ComfyUI sche
 
 | Symptom | Control | Result |
 | --- | --- | --- |
-| The whole mix leads or lags by a constant amount | **Fix a constant audio delay** | Copies picture packets, shifts the original audio, exports AAC. No model or tracking. |
+| The whole mix is early or late | **Fix audio delay or drift** | Shifts the first soundtrack and copies picture packets. No model or tracking. |
+| Sound starts aligned and drifts steadily | **Delay changes steadily over time** | Adjusts audio tempo between two manual corrections and copies the picture. |
 | The words and mix are right but one mouth is wrong | **Fix lips to original audio** | H3 repairs a tracked region. The dedicated export uses the first audio stream of the original file. |
 | You already have a different recording | **Lip-sync a chosen take** | The take drives the repair and replaces the selected audio. |
 | Speech needs replacing but the face is fine | **Voice only** | Regenerates speech and tries to copy the picture. |
 
-After updating, restart ComfyUI for the new routes and **Audio Retake - Mouth Path** node. Refresh the studio tab. The new controls use the existing H3 setup and FFmpeg. No extra weights are required.
+After updating, restart ComfyUI for the new routes and **Audio Retake - Mouth Path** node. Refresh the studio tab. Use a recent VideoHelperSuite with `VHS_LoadVideoFFmpegPath`. Re-track older saved passages before rendering again. The only new optional model is YuNet for suggesting motion pins. The manual tools work without it.
 
-### Correct a fixed delay without generation
+### Correct delay or steady drift without generation
 
-1. Open a video and expand **Fix a constant audio delay** in Retake. Enter milliseconds or nudge in 10 ms or 1/24 s steps. For sound 250 ms late, use **−250**. Positive values delay the sound. The range is ±2 seconds.
-2. **Build preview** makes a complete local MP4, independent of turns and track controls. Use the player or **Play selection** on a waveform interval. Check both ends of a long video. **Download MP4** saves that exact preview. Changing the value invalidates it.
-3. The video stream must fit MP4 and have a known duration. The first audio stream is trimmed or padded with silence to the picture's length. Each preview creates a file in the exports directory. A single shift cannot correct changing drift or a different performance.
+1. Compare a clear event at the start and end of the video, such as a clap or the release of a closed mouth. Expand **Fix audio delay or drift** under **Retake**. Enter the correction in milliseconds. If sound arrives 250 ms late everywhere, use **−250**. Positive values delay sound. Each value is limited to ±2 seconds. A frame button always means 1/24 s.
+2. For steady drift, enable **Delay changes steadily over time**. Use **Start** and **End** for the *whole video*. If the start is in sync and the end is 150 ms late, use **0** and **−150**. The allowed difference is up to 5% of the video duration. FFmpeg adjusts tempo while aiming to preserve pitch. The filter can shift individual attacks slightly. Check music and quiet sections by ear.
+3. **Build preview** creates a local MP4 using the first original audio stream, independent of all retakes and mixer settings. Check **First 3 s**, **Last 3 s** and **Play selection** around a middle event. **Download MP4** saves this preview. Changing a value invalidates it.
+4. The video must have a known duration and support MP4 stream copy. The sound is trimmed or padded with silence to fit the picture and encoded as AAC. The studio rejects silent exports. Each preview creates a file in the exports directory. An abrupt jump at a cut, an individual speaker out of sync with a correct mix or a different performance needs a local repair.
 
 ### Keep the original sound and redraw the mouth
 
@@ -59,7 +61,11 @@ After updating, restart ComfyUI for the new routes and **Audio Retake - Mouth Pa
 4. Render at **Mouth timing** 0 first. If articulation looks early, try a small positive shift, e.g. +42 ms. If it looks late, use a negative value. This shifts only the input to H3 (±500 ms). It requires another render and does not guarantee a precise change in the lips. Review closures, teeth, silence and the mask edges. Compare the original with the repaired passage.
 5. **Export with original audio** exports this one picture repair over the original file. It copies AAC, MP3, ALAC, AC-3 or E-AC-3 audio into the MP4 and uses AAC encoding for other decodable formats. The picture is re-encoded. For several picture-only turns with tracks closed, **Export all completed turns** also keeps the source audio. With tracks open, **Export mix** and the multi-turn export include levels and other completed edits. A picture-only turn never inserts another copy of the voice.
 
-For source and chosen-take lip repairs, the tracker and stitcher now use the same video batch. A passage can reach the last frame. When needed the studio repeats the final picture to meet the 5 + 17n model grid. Only the selected interval enters the full export. This does not extend the song or fix a failed face track.
+**Optional motion pins.** On a clear frame of the tracked speaker, draw a fixed mouth oval. Click **Suggest motion pins** in either lip repair mode. A local CPU pass estimates how the mouth corners move relative to this frame, preserving the oval size. Play the crop, inspect the gaps and redraw at any frame. **Undo suggestion** restores the original oval before further edits. You can always choose **Use fixed oval**. Very short gaps may be interpolated. Multiple faces, jumps or poor coverage can prevent suggestions. Use manual pins on difficult profiles or drawings. The detector cannot judge synchronization.
+
+This option needs an OpenCV build with `FaceDetectorYN` and the [YuNet model from OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) at `ComfyUI/models/opencv_face/face_detection_yunet_2023mar.onnx`. The app does not fetch it. Face selection and review stay manual.
+
+**At a cut.** Select a passage in a single shot. Face tracking and stitching share the same 24 fps pictures, sampled by FFmpeg timestamps. Fractional boundaries are quantized to that grid. The studio holds edge frames to fill H3's 5 + 17n grid and limits the guide to the chosen interval, including after a guide offset. Include a small margin around words when the shot permits it. Only the chosen interval enters the full export. This is separate from Joint retakes, which use surrounding context. Inspect cuts, rotated phone footage and unusual timestamps carefully.
 
 ## Make a retake
 
@@ -87,7 +93,7 @@ Leave **Sound to generate** empty for the natural sound of the shot, or describe
 - Each track has **M** (mute), **S** (solo) and a level from -24 to +12 dB. Playback follows them live, and **Hear the source** switches back to the original for comparison.
 - Select a passage on any waveform, then choose **Redo the sound here** or **Redo the voice here**. The passage opens in the Retake panel and appears on its track when rendered; a retake changes only that track. Sound passages use Redo the SFX, and H3 hears only the Sound track around the passage. Where lips move, H3 can still invent speech; voice separation keeps it out of the new sound. Voice passages use your line mode, or Voice only if you were on Lip-sync.
 - Passages can overlap when they are on different tracks: you can redo the sound behind a line and the line itself. Passages on the same track still cannot overlap.
-- **Export mix** puts what you hear on the source video, with your levels, Mute and Solo applied, and it works with no retake at all. Joint and multi-turn exports use the tracks too once they are open. The dedicated original-audio export and fixed delay tool always use the source. The picture stays identical unless a passage changed the mouth. **Download tracks** saves both as WAV files at full level, retakes included.
+- **Export mix** puts what you hear on the source video, with your levels, Mute and Solo applied, and it works with no retake at all. Joint and multi-turn exports use the tracks too once they are open. The dedicated original-audio export and delay and drift tool always use the source. The picture stays identical unless a passage changed the mouth. **Download tracks** saves both as WAV files at full level, retakes included.
 
 Tracks are saved with the project. Music and effects share the Sound track, because separating them needs another model.
 
@@ -95,13 +101,13 @@ Tracks are saved with the project. Music and effects share the Sound track, beca
 
 Choose **Joint retake** under Repair mode to replace or add speech inside the shot. H3 regenerates the voice and the mouth in one pass, while the real picture and sound around the interval stay in the latent as context. Select only the words to replace, enter them under **Words to speak**, then track the speaker and draw the mouth mask. A window of at least 124 frames is built around the selection, so the source needs about 5.2 seconds of video. This mode needs a restart of ComfyUI after installation or update for the **Audio Retake - Timed AV Mask** node. The audio mix keeps the source outside the retake before export; the final MP4 is encoded and is not guaranteed to be bit-identical. **Face direction** adds a visible reaction after the line; it can only show inside the mask. **Edge fade** sets how far the regeneration extends beyond the selection; shorten it between close words. Audio edges resolve to about 25 ms and video edges to about 170 ms. Keep the new line close to the original length: a static mask does not stop the mouth if the line ends early inside the interval.
 
-For dialogue, or several separate areas of one clip, add each waveform passage as a turn, up to eight without overlap. Give passages the same speaker label to reuse the voice and acting. **Render all turns** renders whatever is missing in time order; a turn that is not ready is reported and the others still run. Passages can sit close together: when the fades cross, the row says so, and each picture repair stops halfway between the two lines, so check that join. **Export all completed turns** combines them. Labels are manual; they do not identify or isolate voices. A completed lip repair can also download its ComfyUI **API-format workflow**. That JSON refers to model names and local input files; it does not package those assets or represent the earlier interactive choices.
+For dialogue, or several separate areas of one clip, add each waveform passage as a turn, up to eight without overlap. Give passages the same speaker label to reuse the voice and acting. **Render all turns** renders whatever is missing in time order; a turn that is not ready is reported and the others still run. Passages can sit close together: when the fades cross, the row says so, and each picture repair stops halfway between the two lines, so check that join. **Export all completed turns** combines them. Choose a variation before leaving a turn. Only the chosen result stays with it. Changing sources during a batch stops further submissions. It does not cancel jobs already sent to ComfyUI. Labels are manual and they do not identify or isolate voices. A completed lip repair can also download its ComfyUI **API-format workflow**. That JSON refers to model names and local input files; it does not package those assets or represent the earlier interactive choices.
 
 ## What is preserved
 
 - The original files are never overwritten. Video repairs re-encode the picture, so pixels outside the mask can also differ. Audio mix exports encode the new track.
 - Replacing an audio interval replaces everything audible there, including other voices and ambient sound. Use separate stems or a careful external mix when needed.
-- Face selection uses FaceRefine detection and tracking, with a manually drawn oval that is fixed to the crop or animated by user pins. It is **not SAM 3.1**, independent lip tracking, or automatic diarization. Inspect the colored tracking preview for switches and missed frames.
+- Face selection uses FaceRefine detection and tracking, with a manually drawn oval that is fixed to the crop or animated by editable pins. YuNet can suggest those pins from the stabilized crop. It is **not SAM 3.1**, independent lip tracking, or automatic diarization. Inspect the colored tracking preview for switches and missed frames.
 - The model can alter the face, even with a face reference, and the replacement may not be perfectly synchronized. The color calibration cannot guarantee continuity.
 - Each lip repair is a short single-shot passage (about seven seconds maximum) and should stay within a single camera angle. Browser-supported codecs and the upload limit apply. A project with takes, turns or tracks can be saved in this browser and restored from the header; browser storage limits and clearing site data can remove it. Opening a file alone does not replace the saved project. Downloaded files and ComfyUI output files remain separately.
 - The app makes separate ComfyUI jobs for audio, tracking and rendering because the user chooses and reviews results between steps. It is one interface, not one unattended monolithic ComfyUI graph.
@@ -116,7 +122,7 @@ This is an early community prototype, tested with a local Windows/NVIDIA setup. 
 
 ## Local checks
 
-Run `node --test tests/sync.test.js` with Node.js 18+ and `python -m unittest discover -s tests -v` in the ComfyUI Python environment with FFmpeg on PATH. The tests generate small synthetic fixtures. They check timing, mask interpolation, stream preservation, interval boundaries and invalid inputs. Assess actual H3 results separately on a short tracked shot.
+Run `node --test tests/cuts.test.js tests/sync.test.js tests/turns.test.js` with Node.js 18+ and `python -m unittest discover -s tests -v` in the ComfyUI Python environment with recent FFmpeg and FFprobe on PATH. The tests generate small synthetic fixtures. They check timing, mask interpolation, motion suggestions with simulated detections, stream preservation, interval boundaries, turn isolation and invalid inputs. Assess actual H3 results separately on a short tracked shot.
 
 ## Acknowledgements
 

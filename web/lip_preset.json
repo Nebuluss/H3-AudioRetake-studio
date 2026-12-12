@@ -116,15 +116,14 @@
     }
   },
   "80": {
-    "class_type": "VHS_LoadVideoPath",
+    "class_type": "VHS_LoadVideoFFmpegPath",
     "inputs": {
       "video": "",
       "force_rate": 24,
       "custom_width": 0,
       "custom_height": 0,
       "frame_load_cap": 56,
-      "skip_first_frames": 126,
-      "select_every_nth": 1,
+      "start_time": 5.25,
       "format": "None"
     }
   },

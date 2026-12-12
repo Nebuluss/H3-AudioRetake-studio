@@ -11,7 +11,7 @@ function turnAtSelection(){const t=activeTurn();return t&&t.source===state.sourc
 const turnRange=t=>({...t.repaired.range,gainDb:clamp(Number(t.fields?.jointGainDb)||0,-12,12)});
 function colourFor(label){let labels=[];for(const t of dialogue.turns)if(!labels.includes(t.speaker))labels.push(t.speaker);return turnColours[Math.max(0,labels.indexOf(label))%turnColours.length];}
 function activeTurn(){return dialogue.turns.find(t=>t.id===dialogue.active)||null;}
-function resetLipView(){lip.point=null;lip.track=null;lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();lip.pickSource=null;$('speakerArea').hidden=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=true;}
+function resetLipView(){resetJointVariants();lip.point=null;lip.track=null;lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();lip.pickSource=null;$('speakerArea').hidden=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=true;}
 const turnFade=t=>['lip','source'].includes(t.mode)?0:clamp(Number(t.fields?.jointFeather??200),0,500)/1000;
 function crossingNote(t){const same=dialogue.turns.filter(a=>turnLane(a)===turnLane(t)),previous=same[same.indexOf(t)-1],gap=previous?t.start-previous.end:0;return previous&&gap<turnFade(previous)+turnFade(t)?`${gap.toFixed(2)} s after ${previous.speaker}: the fades cross, check this join`:'';}
 function renderTurns(){
@@ -30,7 +30,18 @@ function renderTurns(){
  window.dispatchEvent(new Event('studio-project-changed'));
 }
 const TURN_FIELDS=['sourceGuide','mouthOffset','prompt','sfxPrompt','language','acting','actingFace','jointVoice','jointFeather','jointGainDb','seed','actingPreset','actingIntensity','referenceUse'],SPEAKER_FIELDS=['language','acting','actingFace','jointVoice','actingPreset','actingIntensity','referenceUse'];
-function saveTurnFields(t){t.fields=Object.fromEntries(TURN_FIELDS.map(id=>[id,$(id).value]));t.voiceFile=$('voiceRef').files[0]||null;if(t===turnAtSelection())t.mode=$('repairMode').value;if(lip.track&&lip.track===t.track){t.mask=lip.mask?{...lip.mask}:null;t.pins=lip.pins.slice();}}
+function saveTurnFields(t){
+ t.fields=Object.fromEntries(TURN_FIELDS.map(id=>[id,$(id).value]));
+ t.voiceFile=$('voiceRef').files[0]||null;
+ const selected=t===turnAtSelection(),tracked=lip.track&&lip.track===t.track;
+ if(selected)t.mode=$('repairMode').value;
+ if(selected||tracked){
+  t.softness=Number($('maskSoftness').value);
+  t.denoise=lipDenoiseValue();
+  t.colorMatch=Number($('faceColorMatch').value);
+ }
+ if(tracked){t.mask=lip.mask?{...lip.mask}:null;t.pins=lip.pins.slice();}
+}
 // Moving on to other work must not count as a change to the passage that was open.
 function leaveTurn(){const t=activeTurn();if(t)saveTurnFields(t);dialogue.active=null;}
 function setVoiceFile(file){const dt=new DataTransfer();if(file)dt.items.add(file);$('voiceRef').files=dt.files;updateVoiceRefPreview();}
@@ -52,7 +63,7 @@ window.addEventListener('studio-lip-changed',invalidateActiveTurn);
 window.addEventListener('studio-take-changed',()=>{if(!sourceMode())invalidateActiveTurn();});
 $('takeOffset').addEventListener('input',()=>{if(!sourceMode())invalidateActiveTurn();});
 // With tracks on, every render lands on a lane, even one made without adding a passage first.
-window.addEventListener('studio-lip-rendered',()=>{if(tracksOn()&&lip.repaired&&!turnAtSelection()){try{dialogue.active=addPassage(sfxMode()?'Sound':$('speakerLabel').value.trim()||'Speaker').id;}catch(e){tracksMsg(e.message);}}const t=turnAtSelection();if(!t||!lip.repaired||(!lip.track&&!lip.repaired.joint))return;t.point={...lip.point};t.track=lip.track;t.mask={...lip.mask};t.repaired=lip.repaired;saveTurnFields(t);t.take=sourceMode()?null:state.takes[state.chosen];t.offset=sourceMode()?0:Number($('takeOffset').value)||0;t.detector=$('lipDetector').value;t.mode=$('repairMode').value;t.refFrame=lip.refFrame;t.refImage=lip.refImage;t.softness=Number($('maskSoftness').value);t.denoise=lipDenoiseValue();t.colorMatch=Number($('faceColorMatch').value);if(!batch.running)$('turnStatus').textContent=`Repair saved to ${t.speaker}. Add another turn or export when all are ready.`;renderTurns();});
+window.addEventListener('studio-lip-rendered',()=>{if(tracksOn()&&lip.repaired&&!turnAtSelection()){try{dialogue.active=addPassage(sfxMode()?'Sound':$('speakerLabel').value.trim()||'Speaker').id;}catch(e){tracksMsg(e.message);}}const t=turnAtSelection();if(!t||!lip.repaired||(!lip.track&&!lip.repaired.joint))return;t.point={...lip.point};t.track=lip.track;t.mask={...lip.mask};t.repaired=lip.repaired;saveTurnFields(t);t.take=sourceMode()?null:state.takes[state.chosen];t.offset=sourceMode()?0:Number($('takeOffset').value)||0;t.detector=$('lipDetector').value;t.mode=$('repairMode').value;t.refFrame=lip.refFrame;t.refImage=lip.refImage;if(!batch.running)$('turnStatus').textContent=`Repair saved to ${t.speaker}. Add another turn or export when all are ready.`;renderTurns();});
 window.addEventListener('studio-face-ref',()=>{const t=activeTurn();if(!t||!lip.track||t.source!==state.sourceFile||Math.abs(t.start-state.start)>.001||Math.abs(t.end-state.end)>.001)return;t.point={...lip.point};t.track=lip.track;t.mode=$('repairMode').value;t.detector=$('lipDetector').value;t.refFrame=lip.refFrame;t.refImage=lip.refImage;renderTurns();});
 // Fades of close turns can cross. Each picture repair then stops halfway between the two lines.
 function turnSpans(turns){return turns.map(t=>{const same=turns.filter(a=>turnLane(a)===turnLane(t)),i=same.indexOf(t),span=t.repaired.joint?jointSpan(t.repaired.range):t,previous=same[i-1],next=same[i+1];return {start:previous?Math.max(span.start,(previous.end+t.start)/2):span.start,end:next?Math.min(span.end,(t.end+next.start)/2):span.end};});}
@@ -61,28 +72,60 @@ async function blendTake(out,turn){
  if(!turn.take)throw Error(`${turn.speaker} has no audio take.`);const sr=out.sampleRate,take=await decodeBlob(turn.take.blob),offset=turn.offset||0,start=Math.round(turn.start*sr),end=Math.min(out.length,Math.round(turn.end*sr)),len=end-start,fade=Math.min(Math.round(clamp(Number($('fade').value)||0,0,1000)/1000*sr),Math.floor(len/2));
  for(let c=0;c<out.numberOfChannels;c++){const dest=out.getChannelData(c),samples=take.getChannelData(Math.min(c,take.numberOfChannels-1));for(let j=0;j<len;j++){const pos=(offset+j/sr)*take.sampleRate,i=Math.floor(pos),f=pos-i,v=(samples[i]||0)*(1-f)+(samples[Math.min(i+1,samples.length-1)]||0)*f,g=fade?Math.min(1,j/fade,(len-1-j)/fade):1;dest[start+j]=dest[start+j]*(1-g)+v*g;}}
 }
-async function mixDialogueTurns(){
- if(!state.buffer)throw Error('Load the source again.');if(tracksOn())return mixTracks();if(dialogue.turns.every(t=>t.repaired?.keepSourceAudio))return state.buffer;const out=copyBuffer(state.buffer);
- for(const [i,turn] of dialogue.turns.entries()){if(turn.repaired?.joint)await jointMixInto(out,turn.repaired,turnRange(turn),dialogue.turns.slice(i+1));else await blendTake(out,turn);}
+function checkExportSource(file){
+ if(file!==state.sourceFile)throw Error('The source changed during export. Start the export again on the intended file.');
+}
+// Capture the edits at the click, not after decoding and uploading the audio.
+function exportSnapshot(){
+ const turns=dialogue.turns.map(t=>({...t,mode:t.mode||$('repairMode').value}));
+ return {file:state.sourceFile,turns,matchColors:$('matchColors').checked,stem:tracks.stem};
+}
+function checkMixExport(job){
+ checkExportSource(job.file);
+ if(job.stem!==tracks.stem || job.turns.length!==dialogue.turns.length ||
+    job.turns.some((t,i)=>t.id!==dialogue.turns[i].id || t.repaired!==dialogue.turns[i].repaired))
+  throw Error('The repairs changed during export. Export this mix again.');
+}
+async function mixDialogueTurns(job=exportSnapshot()){
+ const turns=job.turns;
+ if(!state.buffer)throw Error('Load the source again.');if(tracksOn())return mixTracks(job);if(turns.every(t=>t.repaired?.keepSourceAudio))return state.buffer;const out=copyBuffer(state.buffer);
+ for(const [i,turn] of turns.entries()){if(turn.repaired?.joint)await jointMixInto(out,turn.repaired,turnRange(turn),turns.slice(i+1));else await blendTake(out,turn);}
  return out;
 }
 // Puts a finished mix on the source video. Only a line with a new mouth changes the picture.
-async function deliverMix(mixed,turns,name){
+async function deliverMix(mixed,turns,name,job=exportSnapshot()){
+ checkMixExport(job);
  const keepSourceAudio=!tracksOn()&&turns.length>0&&turns.every(t=>t.repaired.keepSourceAudio);
- const audio=keepSourceAudio?undefined:await uploadStudio(wav(mixed),'turns_audio_'+crypto.randomUUID()+'.wav'),spans=turnSpans(turns),pictures=turns.map((t,i)=>({repair:t.repaired.voiceOnly?null:t.repaired.file.filename,...spans[i],clipStart:t.repaired.range.clipStart})).filter(p=>p.repair),source=turns[0]?.repaired.sourceName||turns[0]?.track?.sourceName||(await jointSource()).name;
- const result=await(await api('/studio/export-turns',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,audio,keepSourceAudio,turns:pictures.length?pictures:[{repair:null,start:0,end:state.buffer.duration,clipStart:0}],matchColors:$('matchColors').checked})})).json();
+ const spans=turnSpans(turns),pictures=turns.map((t,i)=>({repair:t.repaired.voiceOnly?null:t.repaired.file.filename,...spans[i],clipStart:t.repaired.range.clipStart})).filter(p=>p.repair);
+ const source=turns[0]?.repaired.sourceName||turns[0]?.track?.sourceName||(await jointSource()).name;
+ const audio=keepSourceAudio?undefined:await uploadStudio(wav(mixed),'turns_audio_'+crypto.randomUUID()+'.wav');
+ checkMixExport(job);
+ const result=await(await api('/studio/export-turns',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,audio,keepSourceAudio,turns:pictures.length?pictures:[{repair:null,start:0,end:state.buffer.duration,clipStart:0}],matchColors:job.matchColors})})).json();
+ checkMixExport(job);
  const a=document.createElement('a');a.href=result.url;a.download=name;a.click();
 }
 // Renders what is missing in time order. A turn that is not ready is reported, and the others still run.
 $('renderTurns').onclick=async()=>{
  if(batch.running){batch.stop=true;$('renderTurns').disabled=true;$('renderTurns').textContent='Stopping after this turn…';return;}
- const pending=dialogue.turns.filter(t=>!t.repaired),failed=[];let done=0;
+ const source=state.sourceFile,pending=dialogue.turns.filter(t=>!t.repaired),failed=[];let done=0;
  batch.running=true;batch.stop=false;$('renderTurns').textContent='■ Stop after this turn';$('exportTurns').disabled=true;
- try{for(const t of pending){if(batch.stop)break;openTurn(t);$('turnStatus').textContent=`Rendering turn ${done+failed.length+1} of ${pending.length}: ${t.speaker} at ${fmt(t.start)}…`;await $('lipRender').onclick();if(t.repaired)done++;else failed.push(`${t.speaker} at ${fmt(t.start)}: ${$('lipStatus').textContent}`);}}
+ try{
+  for(const t of pending){
+   if(batch.stop || source!==state.sourceFile)break;
+   if(!dialogue.turns.includes(t))continue;
+   openTurn(t);
+   const mode=$('repairMode').value;
+   $('turnStatus').textContent=`Rendering turn ${done+failed.length+1} of ${pending.length}: ${t.speaker} at ${fmt(t.start)}…`;
+   await $('lipRender').onclick();
+   if(source!==state.sourceFile || t!==turnAtSelection() || mode!==$('repairMode').value){batch.stop=true;break;}
+   if(t.repaired)done++;
+   else failed.push(`${t.speaker} at ${fmt(t.start)}: ${$('lipStatus').textContent}`);
+  }
+ }
  finally{batch.running=false;$('renderTurns').textContent='▶ Render all turns';renderTurns();}
  $('turnStatus').textContent=failed.length?`${done} rendered, ${failed.length} not. ${failed.join(' ')}`:batch.stop?`Stopped after ${done} ${done===1?'turn':'turns'}.`:`${done} ${done===1?'turn':'turns'} rendered. Listen to each one before exporting.`;
 };
-$('exportTurns').onclick=async()=>{try{if(!dialogue.turns.length||dialogue.turns.some(t=>!t.repaired||(!t.track&&!t.repaired.joint)||t.source!==state.sourceFile))throw Error('Each turn needs a completed lip-sync repair for this source.');$('exportTurns').disabled=true;$('turnStatus').textContent='Mixing the turns and exporting the complete video…';await deliverMix(await mixDialogueTurns(),dialogue.turns,'dialogue-repaired.mp4');$('turnStatus').textContent='Complete dialogue video exported. Review both speakers and transitions.';}catch(e){$('turnStatus').textContent=e.message;}finally{renderTurns();}};
+$('exportTurns').onclick=async()=>{try{if(!dialogue.turns.length||dialogue.turns.some(t=>!t.repaired||(!t.track&&!t.repaired.joint)||t.source!==state.sourceFile))throw Error('Each turn needs a completed lip-sync repair for this source.');$('exportTurns').disabled=true;$('turnStatus').textContent='Mixing the turns and exporting the complete video…';const job=exportSnapshot();await deliverMix(await mixDialogueTurns(job),job.turns,'dialogue-repaired.mp4',job);$('turnStatus').textContent='Complete dialogue video exported. Review both speakers and transitions.';}catch(e){$('turnStatus').textContent=e.message;}finally{renderTurns();}};
 // Tracks: the source split into voices and everything else. Sound is the source minus Voices, so at 0 dB they add back to the source exactly.
 const tracksMsg=s=>{$('tracksStatus').textContent=s;},eachLane=()=>LANES.map(l=>tracks.lanes[l.id]);
 function audibleLanes(){const solo=eachLane().some(l=>l.solo);return eachLane().filter(l=>solo?l.solo:!l.mute);}
@@ -117,8 +160,9 @@ async function openTracks(stem,levels){
  drawBlocks();await placeTurns();applyLevels();monitorTracks();
 }
 function closeTracks(){stopTracks();clearTimeout(tracks.timer);tracks.stem=null;tracks.run++;for(const l of eachLane())Object.assign(l,{db:0,mute:false,solo:false,base:null,buffer:null});$('lanes').hidden=$('waveTag').hidden=$('tracksActions').hidden=true;$('splitTracks').hidden=false;$('tracksSource').checked=false;$('lipPanel').classList.remove('tracks');video.muted=false;}
-async function mixTracks(){
- await placeTurns();const out=audioContext.createBuffer(state.buffer.numberOfChannels,state.buffer.length,state.buffer.sampleRate);
+async function mixTracks(job=exportSnapshot()){
+ await placeTurns();checkMixExport(job);
+ const out=audioContext.createBuffer(state.buffer.numberOfChannels,state.buffer.length,state.buffer.sampleRate);
  for(const l of audibleLanes()){const gain=10**(l.db/20);for(let c=0;c<out.numberOfChannels;c++){const from=l.buffer.getChannelData(c),to=out.getChannelData(c);for(let i=0;i<to.length;i++)to[i]+=from[i]*gain;}}
  return out;
 }
@@ -127,8 +171,9 @@ function bufferPeak(buffer){let peak=0;for(let c=0;c<buffer.numberOfChannels;c++
 async function exportTracks(){
  const say=s=>{tracksMsg(s);lipMsg(s);},button=$('tracksExport');
  try{
-  button.disabled=true;say('Mixing the tracks…');const mixed=await mixTracks(),peak=bufferPeak(mixed),waiting=dialogue.turns.filter(t=>!t.repaired).length,kept=LANES.filter(l=>audibleLanes().includes(tracks.lanes[l.id])).map(l=>l.name.toLowerCase()),notes=[kept.length<LANES.length?`Only ${kept.join(' and ')||'silence'} is in this mix.`:'',waiting?`${waiting} ${waiting===1?'passage has':'passages have'} no render yet and stayed original.`:'',peak>1?`The mix peaks ${(20*Math.log10(peak)).toFixed(1)} dB over full scale and clips: lower a track.`:''].filter(Boolean).join(' ');
-  if(video.videoWidth)await deliverMix(mixed,dialogue.turns.filter(t=>t.repaired&&(t.track||t.repaired.joint)),'mix.mp4');else download(wav(mixed),'mix.wav');
+  button.disabled=true;say('Mixing the tracks…');const job=exportSnapshot(),mixed=await mixTracks(job);checkMixExport(job);
+  const peak=bufferPeak(mixed),waiting=job.turns.filter(t=>!t.repaired).length,kept=LANES.filter(l=>audibleLanes().includes(tracks.lanes[l.id])).map(l=>l.name.toLowerCase()),notes=[kept.length<LANES.length?`Only ${kept.join(' and ')||'silence'} is in this mix.`:'',waiting?`${waiting} ${waiting===1?'passage has':'passages have'} no render yet and stayed original.`:'',peak>1?`The mix peaks ${(20*Math.log10(peak)).toFixed(1)} dB over full scale and clips: lower a track.`:''].filter(Boolean).join(' ');
+  if(video.videoWidth)await deliverMix(mixed,job.turns.filter(t=>t.repaired&&(t.track||t.repaired.joint)),'mix.mp4',job);else download(wav(mixed),'mix.wav');
   say(('Mix exported. '+notes).trim());
  }catch(e){say(e.message);}finally{button.disabled=false;}
 }

@@ -3,10 +3,10 @@ const lip={pins:[],point:null,track:null,mask:null,sourceName:null,range:null,ma
 const lipStatus=s=>{$('lipStatus').textContent=s;};
 const lipMsg=s=>{$('lipStatus').textContent=s;};
 function lipRange(){readRange();if(!state.sourceFile||!state.sourceFile.type.startsWith('video/')||!video.videoWidth)throw Error('Open a video file first.');if(state.end<=state.start)throw Error('Select a passage on the waveform first.');if(jointMode())return jointRange();return lipWindow(state.start,state.end,video.duration);}
-function lipKey(range){return `${$('repairMode').value}:${state.sourceFile.name}:${state.sourceFile.size}:${range.start}:${range.end}:${lip.point?.x}:${lip.point?.y}:${$('lipDetector').value}`;}
+function lipKey(range){return `pts24:${$('repairMode').value}:${state.sourceFile.name}:${state.sourceFile.size}:${range.start}:${range.end}:${lip.point?.x}:${lip.point?.y}:${$('lipDetector').value}`;}
 async function seekFrame(el,time){el.pause();if(el.readyState<1)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Could not load preview.')),10000);el.addEventListener('loadedmetadata',()=>{clearTimeout(timer);resolve();},{once:true});});if(Math.abs(el.currentTime-time)<0.001&&el.readyState>=2)return;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Could not seek this video.')),10000);el.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});el.currentTime=time;});}
 function drawSpeaker(){const c=$('speakerCanvas'),x=c.getContext('2d');x.drawImage(video,0,0,c.width,c.height);if(lip.point){x.strokeStyle='#aeffcb';x.lineWidth=Math.max(3,c.width/300);x.beginPath();x.arc(lip.point.x,lip.point.y,c.width*.014,0,2*Math.PI);x.stroke();}}
-$('lipChoose').onclick=async()=>{try{window.dispatchEvent(new Event('studio-lip-changed'));const r=lipRange();await seekFrame(video,r.clipStart);const c=$('speakerCanvas');c.width=video.videoWidth;c.height=video.videoHeight;$('speakerArea').hidden=false;lip.pickSource=state.sourceFile;lip.pickStart=r.start;lip.pickEnd=r.end;lip.point=null;lip.track=null;lip.repaired=null;lip.pins=[];lip.refImage=null;updateFaceReferenceLabel();$('lipTrack').disabled=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;drawSpeaker();lipMsg('Click the face of the person who should speak.');}catch(e){lipMsg(e.message);}};
+$('lipChoose').onclick=async()=>{try{window.dispatchEvent(new Event('studio-lip-changed'));const r=lipRange();await seekFrame(video,jointMode()?r.clipStart:Math.max(r.start,(r.skip+(r.holdFirst?1:0))/24));const c=$('speakerCanvas');c.width=video.videoWidth;c.height=video.videoHeight;$('speakerArea').hidden=false;lip.pickSource=state.sourceFile;lip.pickStart=r.start;lip.pickEnd=r.end;lip.point=null;lip.track=null;lip.repaired=null;lip.pins=[];lip.refImage=null;updateFaceReferenceLabel();$('lipTrack').disabled=true;$('trackArea').hidden=true;$('lipCompare').hidden=true;drawSpeaker();lipMsg('Click the face of the person who should speak.');}catch(e){lipMsg(e.message);}};
 $('speakerCanvas').onpointerdown=e=>{window.dispatchEvent(new Event('studio-lip-changed'));const c=e.currentTarget,r=c.getBoundingClientRect();lip.point={x:Math.round((e.clientX-r.left)*c.width/r.width),y:Math.round((e.clientY-r.top)*c.height/r.height)};drawSpeaker();lip.track=null;lip.repaired=null;$('trackArea').hidden=true;$('lipCompare').hidden=true;$('lipTrack').disabled=false;lipMsg('Speaker marked. Track the face, then review the crop.');};
 async function uploadStudio(blob,name){if(blob.size>95000000)throw Error('This file is too large for the current local upload limit (95 MB).');let form=new FormData();form.append('image',blob,name);form.append('type','input');form.append('subfolder','AudioRepairStudio');let o=await(await api('/comfy/upload/image',{method:'POST',body:form})).json();if(!o.name)throw Error('ComfyUI did not accept the file.');return o.name;}
 const extFor=name=>{const m=String(name).match(/\.([a-zA-Z0-9]{1,5})$/);return m?'.'+m[1].toLowerCase():'.mp4';};
@@ -14,9 +14,16 @@ async function queueLipGraph(graph){const out=await(await api('/comfy/prompt',{m
 function videoFile(outputs,nodeId){for(const n of (nodeId?[outputs[nodeId]]:Object.values(outputs)))for(const list of Object.values(n||{})){if(!Array.isArray(list))continue;for(const f of list)if(f&&/\.(mp4|webm)$/i.test(f.filename||''))return f;}throw Error('ComfyUI returned no video preview.');}
 async function fetchComfyFile(f){const q=new URLSearchParams({filename:f.filename,subfolder:f.subfolder||'',type:f.type||'output'});return (await api('/comfy/view?'+q)).blob();}
 function trackerNode(r){return {'class_type':'H3FaceTrackCrop','inputs':{'images':['80',0],'detector':$('lipDetector').value,'confidence':0.35,'crop_factor':2.5,'canvas_width':512,'canvas_height':512,'canvas_mode':'manual','smooth_window':21,'size_smooth_window':51,'smooth_method':'gaussian','size_mode':'per_frame','identity_track':false,'select':'closest_to_xy','X':lip.point.x,'Y':lip.point.y,'frame_index':0,'cut_detection':'none'}};}
-function sourceNode(path,r){return {'class_type':'VHS_LoadVideoPath','inputs':{'video':path,'force_rate':24,'custom_width':0,'custom_height':0,'frame_load_cap':r.frames,'skip_first_frames':r.skip,'select_every_nth':1,'format':'None'}};}
+function sourceNode(path,r) {
+  // Sample on the presentation clock. Counting decoded frames with an average
+  // frame rate can put a VFR face crop hundreds of milliseconds off the guide.
+  return {class_type:'VHS_LoadVideoFFmpegPath',inputs:{
+    video:path,force_rate:24,custom_width:0,custom_height:0,
+    frame_load_cap:r.frames,start_time:r.clipStart,format:'None'
+  }};
+}
 async function localInputPath(name){const o=await(await api('/studio/info')).json();return o.comfy_input+o.path_separator+'AudioRepairStudio'+o.path_separator+name;}
-$('lipTrack').onclick=async()=>{let r;try{r=lipRange();if(!lip.point)throw Error('Choose a speaker first.');if(lip.pickSource!==state.sourceFile||lip.pickStart!==r.start||lip.pickEnd!==r.end)throw Error('The source or passage changed. Choose the speaker again.');const jobKey=lipKey(r),jobSource=state.sourceFile;$('lipTrack').disabled=true;lipMsg('Uploading the source and tracking the face…');const sourceName=await uploadStudio(state.sourceFile,'source_'+crypto.randomUUID()+extFor(state.sourceFile.name));const sourcePath=await localInputPath(sourceName);const g={'80':sourceNode(sourcePath,r),'81':trackerNode(r),'3':{'class_type':'CreateVideo','inputs':{'images':['81',0],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'4':{'class_type':'SaveVideo','inputs':{'video':['3',0],'filename_prefix':'AudioRepairStudio/track','format':'auto','codec':'auto'}},'5':{'class_type':'CreateVideo','inputs':{'images':['81',2],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'6':{'class_type':'SaveVideo','inputs':{'video':['5',0],'filename_prefix':'AudioRepairStudio/track_selection','format':'auto','codec':'auto'}}};if(!jointMode())padLipVideo(g,r);const result=await queueLipGraph(g),file=videoFile(result,'4'),markedFile=videoFile(result,'6'),blob=await fetchComfyFile(file),markedBlob=await fetchComfyFile(markedFile);if(jobSource!==state.sourceFile||jobKey!==lipKey(lipRange()))throw Error('The selection changed while tracking. Choose and track the speaker again.');if(lip.track?.url)URL.revokeObjectURL(lip.track.url);lip.track={key:lipKey(r),source:jobSource,range:r,sourceName,sourcePath,blob,markedBlob,url:URL.createObjectURL(blob),markedUrl:URL.createObjectURL(markedBlob)};lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();$('trackVideo').src=lip.track.url;$('speakerTrackVideo').src=lip.track.markedUrl;$('trackArea').hidden=false;$('lipCompare').hidden=true;drawMask();lipMsg('Review the tracked face. Drag an ellipse around the mouth on the preview.');}catch(e){lipMsg(e.message);}finally{$('lipTrack').disabled=false;}};
+$('lipTrack').onclick=async()=>{let r;try{r=lipRange();if(!lip.point)throw Error('Choose a speaker first.');if(lip.pickSource!==state.sourceFile||lip.pickStart!==r.start||lip.pickEnd!==r.end)throw Error('The source or passage changed. Choose the speaker again.');const jobKey=lipKey(r),jobSource=state.sourceFile;$('lipTrack').disabled=true;lipMsg('Uploading the source and tracking the face…');const sourceName=await uploadStudio(state.sourceFile,'source_'+crypto.randomUUID()+extFor(state.sourceFile.name));const sourcePath=await localInputPath(sourceName);const g={'80':sourceNode(sourcePath,r),'81':trackerNode(r),'3':{'class_type':'CreateVideo','inputs':{'images':['81',0],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'4':{'class_type':'SaveVideo','inputs':{'video':['3',0],'filename_prefix':'AudioRepairStudio/track','format':'auto','codec':'auto'}},'5':{'class_type':'CreateVideo','inputs':{'images':['81',2],'fps':24.0,'bit_depth':8,'color_space':'sRGB','codec':'none'}},'6':{'class_type':'SaveVideo','inputs':{'video':['5',0],'filename_prefix':'AudioRepairStudio/track_selection','format':'auto','codec':'auto'}}};if(!jointMode())padLipVideo(g,r);const result=await queueLipGraph(g),file=videoFile(result,'4'),markedFile=videoFile(result,'6'),blob=await fetchComfyFile(file),markedBlob=await fetchComfyFile(markedFile);if(jobSource!==state.sourceFile||jobKey!==lipKey(lipRange()))throw Error('The selection changed while tracking. Choose and track the speaker again.');if(lip.track?.url)URL.revokeObjectURL(lip.track.url);lip.track={key:lipKey(r),source:jobSource,range:r,sourceName,sourcePath,cropName:file.filename,blob,markedBlob,url:URL.createObjectURL(blob),markedUrl:URL.createObjectURL(markedBlob)};lip.mask=null;lip.pins=[];lip.base=null;lip.repaired=null;lip.refFrame=0;lip.refImage=null;updateFaceReferenceLabel();$('trackVideo').src=lip.track.url;$('speakerTrackVideo').src=lip.track.markedUrl;$('trackArea').hidden=false;$('lipCompare').hidden=true;drawMask();lipMsg('Review the tracked face. Drag an ellipse around the mouth on the preview.');}catch(e){lipMsg(e.message);}finally{$('lipTrack').disabled=false;}};
 function drawMask(frame=mouthFrame()){
  $('maskFrame').textContent='FRAME '+frame;
  $('removePin').hidden=!lip.pins.some(k=>k.frame===frame);
@@ -32,7 +39,18 @@ $('trackPlay').onclick=()=>{const v=$('trackVideo');if(v.paused)v.play();else v.
 function updateFaceReferenceLabel(){$('faceRefStatus').textContent=lip.refFrame===0?'Face reference: first tracked frame':`Face reference: ${(lip.refFrame/24).toFixed(2)} sec into this passage`;const thumb=$('faceRefThumb');thumb.hidden=!lip.refImage;if(lip.refImage)thumb.src=lip.refImage;}
 function captureFaceReference(){const v=$('trackVideo');if(!v.videoWidth)return;const c=document.createElement('canvas');c.width=c.height=128;c.getContext('2d').drawImage(v,0,0,128,128);lip.refImage=c.toDataURL('image/jpeg',.85);updateFaceReferenceLabel();window.dispatchEvent(new Event('studio-face-ref'));}
 $('trackVideo').addEventListener('loadeddata',()=>{if(lip.track&&!lip.refImage&&lip.refFrame===0)captureFaceReference();});
-$('useFaceReference').onclick=()=>{if(!lip.track)return;const frame=Math.max(0,Math.min(lip.track.range.frames-1,Math.floor(($('trackVideo').currentTime||0)*24+1e-6)));if(frame!==lip.refFrame){window.dispatchEvent(new Event('studio-lip-changed'));lip.refFrame=frame;lip.repaired=null;$('lipCompare').hidden=true;}seekFrame($('trackVideo'),(frame+.5)/24).then(captureFaceReference).catch(e=>lipMsg(e.message));lipMsg('Face reference selected. Choose a clear view of the same speaker, then render.');};
+$('useFaceReference').onclick=()=>{
+  if(!lip.track)return;
+  const frame=mouthFrame();
+  if(frame!==lip.refFrame){
+    window.dispatchEvent(new Event('studio-lip-changed'));
+    lip.refFrame=frame;
+    lip.repaired=null;
+    $('lipCompare').hidden=true;
+  }
+  seekFrame($('trackVideo'),(frame+.5)/24).then(captureFaceReference).catch(e=>lipMsg(e.message));
+  lipMsg('Face reference selected. Choose a clear view of the same speaker, then render.');
+};
 function lipDenoiseValue(){return Number($('lipDenoise').value);}
 function updateLipDenoiseLabel(){const v=lipDenoiseValue(),n=6*v,lo=Math.floor(n),steps=Math.abs(n-lo-0.5)<1e-8?(lo%2?lo+1:lo):Math.round(n);$('lipDenoiseValue').textContent=`${v.toFixed(2)} · ${steps} of 6 steps`;}
 $('lipDenoise').addEventListener('input',()=>{updateLipDenoiseLabel();window.dispatchEvent(new Event('studio-lip-changed'));lip.repaired=null;$('lipCompare').hidden=true;});
@@ -46,6 +64,9 @@ function lipInputs() {
   const range=lipRange(), track=lip.track;
   if (!track || track.source!==state.sourceFile || track.key!==lipKey(range))
     throw Error('The passage or speaker changed. Track the face again.');
+  const visible = range.frames - range.pad;
+  if (lip.refFrame>=visible || lip.pins.some(pin=>pin.frame>=visible))
+    throw Error('A reference or mouth pin lies outside this passage. Track the face again.');
   if (!lip.mask || lip.maskDrag) throw Error('Finish drawing the mouth mask on the tracked face first.');
   if (tracksOn() && passageClash(range.start,range.end,'voices',turnAtSelection()))
     throw Error('This overlaps a voice passage. Open that passage first.');
@@ -106,7 +127,8 @@ N/A`;
   if (guide && (guide.ms || guide.voices)) {
     // Listen to the unshifted mix in the repair preview, even if a different
     // guide went to H3. The final export reads the real source stream directly.
-    g['96']={class_type:'LoadAudio',inputs:{audio:await sendAudio(jointSourceSlice(r))}};
+    const preview=guideWindow(state.buffer,r,0,(...args)=>audioContext.createBuffer(...args));
+    g['96']={class_type:'LoadAudio',inputs:{audio:await sendAudio(preview)}};
     g['91'].inputs.audio=['96',0];
   }
   if (!mouthGraph(g,r)) {
@@ -151,7 +173,11 @@ $('lipExport').onclick=async()=>{
       verifyLipInputs({...current,...job});
     } else verifyLipInputs(job);
     if(tracksOn() && !job.keepSourceAudio)return await exportTracks();
-    const r=job.range;
+    const r=job.range, file=state.sourceFile;
+    function checkExport() {
+      if (file!==state.sourceFile || job!==lip.repaired)
+        throw Error('The active repair changed. Open the intended passage and export again.');
+    }
     const args={source:lip.track.sourceName,repair:job.file.filename,start:r.start,end:r.end,
       clipStart:r.clipStart,matchColors:$('matchColors').checked};
     if(job.keepSourceAudio) {
@@ -159,9 +185,13 @@ $('lipExport').onclick=async()=>{
       lipMsg('Exporting the picture repair with the original soundtrack…');
     } else {
       lipMsg('Mixing the audio and exporting the full video…');
-      args.audio=await uploadStudio(wav(await fullMixedAudio(r)),'full_audio_'+crypto.randomUUID()+'.wav');
+      const mixed=await fullMixedAudio(r);
+      checkExport();
+      args.audio=await uploadStudio(wav(mixed),'full_audio_'+crypto.randomUUID()+'.wav');
     }
+    checkExport();
     const response=await(await api('/studio/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)})).json();
+    checkExport();
     const a=document.createElement('a');
     a.href=response.url;
     a.download='lip-sync-repaired.mp4';
