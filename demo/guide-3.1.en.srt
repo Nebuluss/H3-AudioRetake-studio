@@ -1,0 +1,1496 @@
+1
+00:00:00,100 --> 00:00:01,554
+Watch the man on the right.
+
+2
+00:00:01,625 --> 00:00:04,146
+His lips close, but his jaw stays down.
+
+3
+00:00:04,217 --> 00:00:06,354
+A timing score can easily miss that.
+
+4
+00:00:06,425 --> 00:00:09,798
+In H3 Audio Retake Studio,
+we'll find the problem,
+
+5
+00:00:09,806 --> 00:00:14,108
+compare two repairs, and make
+the call with our eyes and ears.
+
+6
+00:00:16,163 --> 00:00:18,023
+My mama said life on this planet...
+
+7
+00:00:19,538 --> 00:00:21,398
+My mama said life on this planet...
+
+8
+00:00:21,433 --> 00:00:23,420
+First, decide what you want to keep.
+
+9
+00:00:23,492 --> 00:00:26,012
+If every sound is late,
+move the soundtrack.
+
+10
+00:00:26,083 --> 00:00:28,327
+If the words are wrong, replace the line.
+
+11
+00:00:28,398 --> 00:00:32,263
+If you like the sound but one face
+is out of sync, work on that face.
+
+12
+00:00:32,334 --> 00:00:35,537
+We'll walk through all three,
+plus sound effects and mixing.
+
+13
+00:00:36,100 --> 00:00:39,090
+Start with a working local
+ComfyUI installation.
+
+14
+00:00:39,161 --> 00:00:44,007
+Stop it, open the custom nodes folder,
+and clone the repository shown here.
+
+15
+00:00:44,079 --> 00:00:46,386
+You can also unpack the
+code archive there.
+
+16
+00:00:46,457 --> 00:00:49,744
+Check that the studio folder
+contains the Python entry
+
+17
+00:00:49,752 --> 00:00:53,095
+file directly, without a
+second folder nested inside.
+
+18
+00:00:53,683 --> 00:00:56,460
+Install the three companion
+packs shown on screen.
+
+19
+00:00:56,531 --> 00:00:59,841
+Motion Context supplies
+the audio and video tools.
+
+20
+00:00:59,912 --> 00:01:02,305
+Face Refine tracks and blends the face.
+
+21
+00:01:02,376 --> 00:01:05,217
+Video Helper Suite reads
+frames at the right times.
+
+22
+00:01:05,288 --> 00:01:10,347
+Install each pack's requirements in the
+Python environment that runs ComfyUI.
+
+23
+00:01:10,933 --> 00:01:18,382
+Install FFmpeg and FFprobe, then check
+both version commands in a terminal.
+
+24
+00:01:18,453 --> 00:01:21,699
+The studio also uses OpenCV and NumPy.
+
+25
+00:01:21,770 --> 00:01:26,723
+Restart ComfyUI, open the local address
+on screen, and check the connection.
+
+26
+00:01:26,794 --> 00:01:29,869
+If you use another port, change
+the number in the address.
+
+27
+00:01:30,433 --> 00:01:32,228
+Open H3 model setup.
+
+28
+00:01:32,300 --> 00:01:36,046
+Choose your H3 reference model,
+the Pika H3 Flex LoRA,
+
+29
+00:01:36,054 --> 00:01:38,596
+and the matching Qwen text encoder.
+
+30
+00:01:38,668 --> 00:01:41,222
+The last two fields need different files,
+
+31
+00:01:41,230 --> 00:01:44,089
+one autoencoder for
+video and one for audio.
+
+32
+00:01:44,161 --> 00:01:46,233
+Refresh the list if you added files.
+
+33
+00:01:46,305 --> 00:01:49,465
+A blank field needs
+attention before generation.
+
+34
+00:01:50,058 --> 00:01:53,197
+You can edit by hand without
+the analysis models.
+
+35
+00:01:53,269 --> 00:01:55,789
+YuNet suggests faces and motion pins.
+
+36
+00:01:55,860 --> 00:01:58,424
+SyncNet estimates timing
+on a tracked face.
+
+37
+00:01:58,495 --> 00:02:01,954
+Check Oxford's research terms
+before using those weights.
+
+38
+00:02:02,026 --> 00:02:04,013
+Local Silero detects speech.
+
+39
+00:02:04,084 --> 00:02:07,693
+Without it, the studio estimates
+boundaries from audio energy.
+
+40
+00:02:08,267 --> 00:02:10,724
+Whisper provides transcripts
+and word checks.
+
+41
+00:02:10,795 --> 00:02:14,702
+Mel-Band RoFormer separates
+voices from the rest of the mix.
+
+42
+00:02:14,773 --> 00:02:18,211
+A local Ollama vision model
+can suggest sound effects.
+
+43
+00:02:18,283 --> 00:02:20,291
+The studio doesn't bundle those weights.
+
+44
+00:02:20,363 --> 00:02:24,889
+If a button fails, first check the model
+used by that particular operation.
+
+45
+00:02:25,475 --> 00:02:29,254
+Open a video with sound, or an
+audio file for a voice edit.
+
+46
+00:02:29,326 --> 00:02:32,665
+The preview shows the picture,
+the waveform shows time,
+
+47
+00:02:32,673 --> 00:02:36,070
+and the two work areas below
+handle takes and repairs.
+
+48
+00:02:36,142 --> 00:02:39,302
+A silent video can also
+be used for sound design.
+
+49
+00:02:39,892 --> 00:02:41,325
+Drag across one line.
+
+50
+00:02:41,396 --> 00:02:43,709
+Keep a little space on
+each side so you can
+
+51
+00:02:43,717 --> 00:02:45,986
+hear the breath and the final consonant.
+
+52
+00:02:46,057 --> 00:02:47,276
+Play the selection.
+
+53
+00:02:47,348 --> 00:02:51,618
+Drag the edges to refine it, or zoom
+to the selection for a closer look.
+
+54
+00:02:51,689 --> 00:02:54,487
+You can go up to thirty
+two times magnification.
+
+55
+00:02:55,058 --> 00:02:58,496
+For a precise edit, type the
+in and out times in seconds.
+
+56
+00:02:58,567 --> 00:03:02,666
+Use the step menu to move either
+edge by one, ten, or a hundred
+
+57
+00:03:02,674 --> 00:03:06,891
+milliseconds, or by one frame at
+twenty four frames per second.
+
+58
+00:03:06,962 --> 00:03:09,582
+Snap edges to pauses
+looks for a quieter point
+
+59
+00:03:09,590 --> 00:03:12,042
+within a hundred and twenty milliseconds.
+
+60
+00:03:12,642 --> 00:03:16,464
+For a longer conversation, set the
+language and click Transcribe.
+
+61
+00:03:16,535 --> 00:03:19,995
+Click the first word, then hold
+Shift and click the last one.
+
+62
+00:03:20,066 --> 00:03:23,397
+Check the selection and correct
+the text in Words to speak.
+
+63
+00:03:23,468 --> 00:03:26,800
+Short noises sometimes
+turn into imaginary words.
+
+64
+00:03:26,871 --> 00:03:28,389
+Listen before you edit.
+
+65
+00:03:28,975 --> 00:03:32,242
+Open Sync review, choose
+Dialogue, and scan the video.
+
+66
+00:03:32,314 --> 00:03:34,962
+The first pass finds
+cuts and possible lines.
+
+67
+00:03:35,034 --> 00:03:37,320
+The second looks at eligible faces.
+
+68
+00:03:37,391 --> 00:03:39,357
+You can stop after the current line.
+
+69
+00:03:39,428 --> 00:03:42,802
+A scan only adds suggestions,
+so it's safe to explore.
+
+70
+00:03:43,392 --> 00:03:44,953
+Click a line to select it.
+
+71
+00:03:45,024 --> 00:03:46,777
+Only issues narrows the list.
+
+72
+00:03:46,848 --> 00:03:50,755
+An uncertain result means the studio
+couldn't get a stable reading.
+
+73
+00:03:50,826 --> 00:03:53,774
+A speaker suggestion points
+to a face in this shot.
+
+74
+00:03:53,845 --> 00:03:56,920
+It doesn't establish who that
+person is in another shot.
+
+75
+00:03:57,517 --> 00:04:01,851
+Keep each lip repair inside one
+shot, about seven seconds or less.
+
+76
+00:04:01,922 --> 00:04:04,507
+If a line crosses a cut, use End at cut.
+
+77
+00:04:04,578 --> 00:04:08,230
+Keep the sound continuous and
+inspect each side separately.
+
+78
+00:04:08,301 --> 00:04:10,629
+For long footage, split the source first.
+
+79
+00:04:10,701 --> 00:04:12,112
+These are the scan limits.
+
+80
+00:04:12,683 --> 00:04:14,756
+For singing, split the tracks first.
+
+81
+00:04:14,827 --> 00:04:19,417
+Scan the isolated voice, mark the singer
+yourself, then check the selection.
+
+82
+00:04:19,488 --> 00:04:21,646
+Listen through the highlighted regions.
+
+83
+00:04:21,717 --> 00:04:25,487
+The detector bridges short gaps to
+keep sustained vowels together,
+
+84
+00:04:25,495 --> 00:04:27,779
+but a soft breath can still be missed.
+
+85
+00:04:27,851 --> 00:04:29,390
+Leave room around the note.
+
+86
+00:04:29,975 --> 00:04:33,562
+For animation, use the markers
+to find the cuts and sound.
+
+87
+00:04:33,634 --> 00:04:35,216
+Pick the character manually.
+
+88
+00:04:35,287 --> 00:04:38,703
+Timing scores trained on human
+speech are disabled here.
+
+89
+00:04:38,775 --> 00:04:41,538
+Step through the poses
+and check whether the
+
+90
+00:04:41,546 --> 00:04:44,175
+mouth closes on sounds like M, B, and P.
+
+91
+00:04:44,767 --> 00:04:48,632
+Here, I deliberately delayed the
+sound by a quarter of a second.
+
+92
+00:04:48,703 --> 00:04:51,288
+The suggested correction
+is a little larger.
+
+93
+00:04:51,359 --> 00:04:56,013
+Estimates come in forty millisecond steps
+and change with the selected range.
+
+94
+00:04:56,084 --> 00:04:59,287
+Check several clear events
+before shifting the entire mix.
+
+95
+00:04:59,850 --> 00:05:05,101
+Fill audio delay copies the suggestion
+into the delay panel and turns off drift.
+
+96
+00:05:05,173 --> 00:05:06,712
+It doesn't export anything.
+
+97
+00:05:06,783 --> 00:05:10,925
+For this known delay, I'll enter minus
+two hundred and fifty milliseconds.
+
+98
+00:05:10,996 --> 00:05:12,770
+Negative moves sound earlier.
+
+99
+00:05:12,842 --> 00:05:14,360
+Positive moves it later.
+
+100
+00:05:14,431 --> 00:05:15,522
+Build a preview.
+
+101
+00:05:17,580 --> 00:05:19,440
+My mama said life on this planet...
+
+102
+00:05:20,705 --> 00:05:22,815
+My mama said life on this planet...
+
+103
+00:05:22,850 --> 00:05:26,864
+If the beginning is aligned but the
+end is late, turn on steady drift.
+
+104
+00:05:26,935 --> 00:05:31,696
+Enter zero at the start and, for example,
+minus a hundred and fifty at the end.
+
+105
+00:05:31,767 --> 00:05:34,373
+Those values describe the entire video.
+
+106
+00:05:34,444 --> 00:05:37,456
+A sudden jump at one
+cut needs its own edit.
+
+107
+00:05:38,017 --> 00:05:41,754
+Check the first and last three seconds,
+then play a line in the middle.
+
+108
+00:05:41,825 --> 00:05:44,431
+Changing a value invalidates the preview.
+
+109
+00:05:44,502 --> 00:05:46,938
+Download the MP4 when it sounds right.
+
+110
+00:05:47,009 --> 00:05:51,769
+This path copies a compatible picture
+stream and adjusts the original sound.
+
+111
+00:05:51,841 --> 00:05:54,127
+It ignores retakes and mixer settings.
+
+112
+00:05:54,725 --> 00:05:56,542
+Now let's change the performance.
+
+113
+00:05:56,613 --> 00:05:58,707
+Select a line and name the speaker.
+
+114
+00:05:58,778 --> 00:06:01,850
+If you want to keep the setup,
+add the selected passage
+
+115
+00:06:01,858 --> 00:06:04,712
+before typing the new words
+or tracking the face.
+
+116
+00:06:04,783 --> 00:06:07,005
+Opening a turn loads its own fields.
+
+117
+00:06:07,077 --> 00:06:09,128
+Reuse the label for the same speaker.
+
+118
+00:06:09,725 --> 00:06:11,926
+Under Audio takes, open Generate.
+
+119
+00:06:11,997 --> 00:06:14,219
+Type exactly what the actor should say.
+
+120
+00:06:14,290 --> 00:06:17,323
+Choose the spoken language
+and check the length warning.
+
+121
+00:06:17,394 --> 00:06:20,960
+A short phrase in a long window
+can invite extra speech.
+
+122
+00:06:21,031 --> 00:06:23,872
+Tighten the selection or
+rewrite the line to fit.
+
+123
+00:06:24,433 --> 00:06:27,530
+Choose an acting preset,
+then adjust the intensity.
+
+124
+00:06:27,601 --> 00:06:30,186
+I'll start with a hesitant
+read and soften it.
+
+125
+00:06:30,257 --> 00:06:34,377
+You can edit the direction and save
+it as a new preset in this browser.
+
+126
+00:06:34,449 --> 00:06:36,585
+The setting is a request to the model.
+
+127
+00:06:36,657 --> 00:06:39,924
+A strong reference or nearby
+dialogue may outweigh it.
+
+128
+00:06:40,517 --> 00:06:43,049
+If you have permission
+to use a voice sample,
+
+129
+00:06:43,057 --> 00:06:45,256
+load a clean recording of one person.
+
+130
+00:06:45,328 --> 00:06:48,040
+Listen for laughter,
+music, or another voice.
+
+131
+00:06:48,111 --> 00:06:50,269
+Those details can carry into a take.
+
+132
+00:06:50,341 --> 00:06:52,029
+Remove a distracting sample.
+
+133
+00:06:52,101 --> 00:06:54,728
+Expand the prompt to see
+what the model will receive.
+
+134
+00:06:55,308 --> 00:06:58,319
+Typing in the final prompt
+stops automatic updates.
+
+135
+00:06:58,391 --> 00:07:01,658
+Rebuild from fields replaces
+those manual edits.
+
+136
+00:07:01,729 --> 00:07:04,378
+Copy anything you want to
+keep before rebuilding.
+
+137
+00:07:04,449 --> 00:07:06,927
+Set the seed and take
+count, then generate.
+
+138
+00:07:06,998 --> 00:07:10,244
+Hold the seed steady when
+comparing a change in direction.
+
+139
+00:07:10,808 --> 00:07:13,301
+For this example, I changed the ending of
+
+140
+00:07:13,309 --> 00:07:16,102
+the sandwich line and
+generated three takes.
+
+141
+00:07:16,173 --> 00:07:17,563
+Listen to the first two.
+
+142
+00:07:17,634 --> 00:07:21,926
+Both have the same words, but the
+stress on the word sandwich changes.
+
+143
+00:07:21,997 --> 00:07:24,539
+Listen for the last
+consonant in chance, too.
+
+144
+00:07:25,010 --> 00:07:28,210
+My mother said every good sandwich
+deserves a second chance.
+
+145
+00:07:28,385 --> 00:07:31,585
+My mother said every good sandwich
+deserves a second chance.
+
+146
+00:07:31,850 --> 00:07:36,931
+If you already have an audio workflow,
+export it from ComfyUI in API format.
+
+147
+00:07:37,002 --> 00:07:38,371
+Load the JSON here.
+
+148
+00:07:38,442 --> 00:07:42,093
+Map the prompt and seed to their
+node numbers and input names.
+
+149
+00:07:42,164 --> 00:07:44,706
+Map duration if the workflow uses it.
+
+150
+00:07:44,778 --> 00:07:47,402
+Include a saved audio
+output, and configure
+
+151
+00:07:47,410 --> 00:07:50,029
+any custom voice reference in that graph.
+
+152
+00:07:50,600 --> 00:07:52,566
+You can also import recordings.
+
+153
+00:07:52,637 --> 00:07:54,689
+Here are two versions of the same line.
+
+154
+00:07:54,760 --> 00:07:58,646
+Listen to the words, the emotion,
+and the space around each voice.
+
+155
+00:07:58,717 --> 00:08:00,235
+Select the take you want.
+
+156
+00:08:00,306 --> 00:08:01,803
+Preview it with the picture.
+
+157
+00:08:01,874 --> 00:08:04,864
+The original soundtrack is
+muted for that preview.
+
+158
+00:08:05,433 --> 00:08:08,722
+Take start skips silence at the
+beginning of the recording.
+
+159
+00:08:08,793 --> 00:08:10,332
+It doesn't move your selection.
+
+160
+00:08:10,404 --> 00:08:12,497
+A short take leaves silence at the end.
+
+161
+00:08:12,569 --> 00:08:15,836
+Use a short crossfade to
+soften the join at export.
+
+162
+00:08:15,907 --> 00:08:18,329
+In an unsplit mix, replacing a line also
+
+163
+00:08:18,337 --> 00:08:21,180
+replaces the background
+during that interval.
+
+164
+00:08:21,767 --> 00:08:25,674
+To make the face follow that recording,
+choose Lip-sync a chosen take.
+
+165
+00:08:25,746 --> 00:08:29,077
+For our original example, the
+words already sound right.
+
+166
+00:08:29,148 --> 00:08:31,391
+I'll choose Fix lips to original audio.
+
+167
+00:08:31,463 --> 00:08:33,173
+This route needs no new take.
+
+168
+00:08:33,244 --> 00:08:36,831
+Clear unrelated words, or enter
+the line you actually hear.
+
+169
+00:08:37,392 --> 00:08:40,894
+Start with the original
+soundtrack and zero mouth timing.
+
+170
+00:08:40,965 --> 00:08:45,427
+For a busy mix, the isolated voices
+can give H3 a cleaner guide.
+
+171
+00:08:45,499 --> 00:08:48,526
+If the lips move early,
+try a small positive shift,
+
+172
+00:08:48,534 --> 00:08:50,430
+around forty two milliseconds.
+
+173
+00:08:50,501 --> 00:08:53,534
+This changes what H3
+hears on the next render.
+
+174
+00:08:53,605 --> 00:08:55,763
+It never moves the exported soundtrack.
+
+175
+00:08:56,350 --> 00:08:58,167
+Select one continuous shot.
+
+176
+00:08:58,238 --> 00:09:02,316
+Click Choose speaker, then click inside
+the right face on the first frame.
+
+177
+00:09:02,387 --> 00:09:06,593
+If the scan already found a face, you
+can accept that suggestion instead.
+
+178
+00:09:06,664 --> 00:09:10,401
+Use the alternate detector for
+a difficult stylized face.
+
+179
+00:09:10,472 --> 00:09:12,886
+Track again after changing the detector.
+
+180
+00:09:13,475 --> 00:09:15,548
+Play the tracked face all the way through.
+
+181
+00:09:15,619 --> 00:09:17,116
+Green shows a detection.
+
+182
+00:09:17,187 --> 00:09:19,558
+Red marks an interpolated position.
+
+183
+00:09:19,629 --> 00:09:21,838
+Look for a switch to the other person,
+
+184
+00:09:21,846 --> 00:09:24,582
+a jump during a head turn,
+or a missing face.
+
+185
+00:09:24,653 --> 00:09:27,835
+If the crop slips, shorten
+the passage and track again.
+
+186
+00:09:29,913 --> 00:09:31,773
+My mama said life on this planet...
+
+187
+00:09:31,808 --> 00:09:33,518
+Draw an oval around the lips.
+
+188
+00:09:33,589 --> 00:09:37,155
+Allow room for the corners and the
+lower lip when the mouth opens.
+
+189
+00:09:37,227 --> 00:09:38,851
+Mouth keeps the edit small.
+
+190
+00:09:38,922 --> 00:09:41,187
+Lower face gives the jaw more room.
+
+191
+00:09:41,258 --> 00:09:43,915
+Full face can change the
+eyes and expression,
+
+192
+00:09:43,923 --> 00:09:47,171
+so use it only when the shot
+needs that much freedom.
+
+193
+00:09:47,767 --> 00:09:49,285
+The crop follows the head.
+
+194
+00:09:49,356 --> 00:09:52,368
+Your oval still needs to
+follow the mouth inside it.
+
+195
+00:09:52,439 --> 00:09:55,941
+Pin it here, scrub forward, and
+redraw it where the mouth moves.
+
+196
+00:09:56,012 --> 00:09:58,524
+The studio interpolates position and size
+
+197
+00:09:58,532 --> 00:10:01,285
+between pins and holds
+the outer positions.
+
+198
+00:10:01,356 --> 00:10:04,197
+Remove a bad pin or
+return to a fixed oval.
+
+199
+00:10:04,767 --> 00:10:09,698
+On a clear frame, start from a fixed oval
+and ask YuNet to suggest motion pins.
+
+200
+00:10:09,770 --> 00:10:13,058
+It follows the mouth corners
+and keeps the size you drew.
+
+201
+00:10:13,130 --> 00:10:14,583
+Watch the entire path.
+
+202
+00:10:14,655 --> 00:10:19,458
+Undo the suggestion before editing,
+or adjust the individual pins by hand.
+
+203
+00:10:20,017 --> 00:10:24,500
+Scrub to a sharp frame where the face
+looks right and use it as the reference.
+
+204
+00:10:24,572 --> 00:10:26,858
+Otherwise the first tracked frame is used.
+
+205
+00:10:26,929 --> 00:10:28,532
+Start with moderate denoise.
+
+206
+00:10:28,603 --> 00:10:31,807
+A lower value preserves more
+of the original motion.
+
+207
+00:10:31,878 --> 00:10:33,887
+A higher value may change the face.
+
+208
+00:10:33,958 --> 00:10:37,289
+The six step schedule rounds
+this setting to whole steps.
+
+209
+00:10:37,850 --> 00:10:40,008
+Softness blends the edge of the mask.
+
+210
+00:10:40,079 --> 00:10:41,640
+Too much can affect the chin.
+
+211
+00:10:41,711 --> 00:10:45,235
+Face color match brings the crop
+closer to the source colors.
+
+212
+00:10:45,306 --> 00:10:47,016
+Compare one change at a time.
+
+213
+00:10:47,087 --> 00:10:48,882
+Choose one to four lip variants.
+
+214
+00:10:48,954 --> 00:10:51,453
+Each additional seed runs another job.
+
+215
+00:10:51,524 --> 00:10:54,471
+Stop after this render keeps
+the current job running.
+
+216
+00:10:55,058 --> 00:10:57,131
+Here are two real H3 renders.
+
+217
+00:10:57,202 --> 00:11:00,789
+The studio measures both against
+the same sound and face path.
+
+218
+00:11:00,860 --> 00:11:06,176
+It sorts by remaining timing error, then
+by audiovisual distance at zero shift.
+
+219
+00:11:06,247 --> 00:11:08,277
+An uncertain take stays available.
+
+220
+00:11:08,348 --> 00:11:11,552
+A smaller number can't tell you
+whether the face still looks right.
+
+221
+00:11:12,142 --> 00:11:15,964
+Click an inspection frame, zoom
+in, and step back one frame.
+
+222
+00:11:16,035 --> 00:11:17,831
+Toggle Original and Variant.
+
+223
+00:11:17,902 --> 00:11:20,337
+See how the lips close
+while the chin stays down?
+
+224
+00:11:20,408 --> 00:11:24,081
+The mask editor counts from zero,
+and this player starts at one.
+
+225
+00:11:24,152 --> 00:11:26,865
+Use the player number
+when reporting a problem.
+
+226
+00:11:27,433 --> 00:11:31,127
+For this constant offset I had
+spare frames from the same shot.
+
+227
+00:11:31,198 --> 00:11:33,933
+In an editor, I started
+the picture eight frames
+
+228
+00:11:33,941 --> 00:11:36,450
+earlier and kept the soundtrack untouched.
+
+229
+00:11:36,521 --> 00:11:39,532
+That delays the whole picture
+by a third of a second.
+
+230
+00:11:39,603 --> 00:11:41,463
+Listen to the two versions again.
+
+231
+00:11:41,534 --> 00:11:43,436
+Look at the chin as the lips meet.
+
+232
+00:11:45,497 --> 00:11:47,357
+My mama said life on this planet...
+
+233
+00:11:48,872 --> 00:11:50,732
+My mama said life on this planet...
+
+234
+00:11:52,247 --> 00:11:54,107
+My mama said life on this planet...
+
+235
+00:11:54,142 --> 00:11:56,044
+I prefer the realigned shot here.
+
+236
+00:11:56,115 --> 00:11:58,849
+The lighter H3 pass
+still changes the teeth.
+
+237
+00:11:58,920 --> 00:12:02,913
+For a local repair, click Use this
+variant before you leave the turn.
+
+238
+00:12:02,984 --> 00:12:06,742
+Playing a different take or measuring
+again won't replace your choice.
+
+239
+00:12:06,814 --> 00:12:09,782
+Only the accepted repair
+stays with the saved turn.
+
+240
+00:12:10,350 --> 00:12:13,148
+What if both the words and
+the mouth need to change?
+
+241
+00:12:13,219 --> 00:12:14,567
+Choose Joint retake.
+
+242
+00:12:14,638 --> 00:12:19,057
+Select just the line, enter the new words,
+track the speaker, and draw the mask.
+
+243
+00:12:19,128 --> 00:12:24,742
+H3 uses the surrounding shot as context
+and regenerates voice and mouth together.
+
+244
+00:12:25,308 --> 00:12:28,618
+Give this mode at least about
+five seconds of source footage.
+
+245
+00:12:28,689 --> 00:12:31,530
+Keep the replacement close
+to the original length.
+
+246
+00:12:31,601 --> 00:12:34,143
+Edge fade extends the
+edit around the line,
+
+247
+00:12:34,151 --> 00:12:36,810
+so shorten it between
+tightly spaced words.
+
+248
+00:12:36,881 --> 00:12:40,511
+Face direction can only change
+pixels inside your mask.
+
+249
+00:12:40,582 --> 00:12:42,676
+Check for movement after the voice stops.
+
+250
+00:12:43,267 --> 00:12:46,129
+Choose Voice only when the
+picture is already right.
+
+251
+00:12:46,200 --> 00:12:47,782
+Tracking is optional here.
+
+252
+00:12:47,853 --> 00:12:51,803
+For a narrator or someone outside
+the frame, choose Off-screen voice.
+
+253
+00:12:51,875 --> 00:12:54,267
+Keep original ambience if it's useful.
+
+254
+00:12:54,339 --> 00:12:56,278
+If background noise is the problem,
+
+255
+00:12:56,286 --> 00:12:59,569
+bringing back that ambience
+can bring the noise back too.
+
+256
+00:13:00,142 --> 00:13:03,089
+Free acting hides surrounding
+speech from the model.
+
+257
+00:13:03,161 --> 00:13:06,300
+A weaker reference gives the
+performance more freedom.
+
+258
+00:13:06,371 --> 00:13:10,108
+Try several variations and set
+the language for the word check.
+
+259
+00:13:10,179 --> 00:13:12,678
+Whisper scores how
+closely the words match.
+
+260
+00:13:12,750 --> 00:13:17,297
+It can't tell you whether the voice,
+emotion, or lip movement is convincing.
+
+261
+00:13:17,892 --> 00:13:21,415
+Match level targets nearby
+speech, within six decibels.
+
+262
+00:13:21,487 --> 00:13:24,797
+Retake gain lets you fine
+tune the balance at export.
+
+263
+00:13:24,868 --> 00:13:26,749
+Listen across both boundaries.
+
+264
+00:13:26,820 --> 00:13:32,199
+A clean line can still sound pasted in if
+the room tone drops or the level jumps.
+
+265
+00:13:32,767 --> 00:13:36,866
+For a missing or damaged effects
+track, choose Redo the SFX.
+
+266
+00:13:36,938 --> 00:13:38,413
+This selects the whole clip.
+
+267
+00:13:38,484 --> 00:13:40,642
+Drag a shorter passage for one sound.
+
+268
+00:13:40,713 --> 00:13:44,663
+A pass handles about fifteen
+seconds, including silent video.
+
+269
+00:13:44,735 --> 00:13:46,402
+No face mask is needed.
+
+270
+00:13:46,473 --> 00:13:50,893
+Leave the description empty for natural
+shot sound, or describe the action.
+
+271
+00:13:51,475 --> 00:13:54,913
+Try two soft taps followed
+by a paper wrapper rustling.
+
+272
+00:13:54,984 --> 00:13:57,582
+For a first draft, Suggest
+from the video asks
+
+273
+00:13:57,590 --> 00:14:00,022
+a local vision model to look at the shot.
+
+274
+00:14:00,094 --> 00:14:01,761
+Remove invented details.
+
+275
+00:14:01,832 --> 00:14:06,294
+Keep the original voices if you're
+changing only the sounds underneath them.
+
+276
+00:14:06,365 --> 00:14:07,734
+Then render and listen.
+
+277
+00:14:08,308 --> 00:14:11,234
+For finer control, split
+into voices and sound.
+
+278
+00:14:11,305 --> 00:14:13,463
+Music and effects share the Sound track.
+
+279
+00:14:13,535 --> 00:14:17,122
+At zero decibels, the two tracks
+add back to the original.
+
+280
+00:14:17,193 --> 00:14:20,738
+Here's the full mix, then the
+voices, then the sound on its own.
+
+281
+00:14:20,809 --> 00:14:23,180
+Listen for the two taps
+before the question.
+
+282
+00:14:23,987 --> 00:14:25,499
+[Two taps and paper rustling]
+
+283
+00:14:25,507 --> 00:14:26,837
+Wanna bite?
+
+284
+00:14:28,882 --> 00:14:30,212
+Wanna bite?
+
+285
+00:14:30,737 --> 00:14:32,277
+[Two taps and paper rustling]
+
+286
+00:14:33,892 --> 00:14:35,090
+M mutes a track.
+
+287
+00:14:35,161 --> 00:14:36,253
+S solos it.
+
+288
+00:14:36,324 --> 00:14:38,269
+Listen to both sides of the split.
+
+289
+00:14:38,340 --> 00:14:42,076
+A laugh, a shout, or a bit of speech
+may leak into the other track.
+
+290
+00:14:42,148 --> 00:14:46,482
+Adjust the levels, then use Hear the
+source to compare at a similar volume.
+
+291
+00:14:47,058 --> 00:14:51,243
+Select a passage and choose Redo the
+voice here, or Redo the sound here.
+
+292
+00:14:51,314 --> 00:14:54,432
+A voice and an effect can
+overlap on separate tracks.
+
+293
+00:14:54,503 --> 00:14:56,533
+Two edits on the same track cannot.
+
+294
+00:14:56,604 --> 00:14:59,040
+With tracks open, the mixer replaces the
+
+295
+00:14:59,048 --> 00:15:02,090
+separate options for
+keeping ambience or voices.
+
+296
+00:15:02,683 --> 00:15:04,393
+You can keep up to eight turns.
+
+297
+00:15:04,464 --> 00:15:08,969
+For each one, check the speaker label,
+timing, mode, text, and reference.
+
+298
+00:15:09,040 --> 00:15:11,603
+Open each turn to inspect
+its own settings.
+
+299
+00:15:11,675 --> 00:15:15,539
+The thumbnail helps you catch a
+wrong face before rendering a batch.
+
+300
+00:15:16,100 --> 00:15:19,645
+Render all turns processes
+missing repairs in sequence.
+
+301
+00:15:19,716 --> 00:15:22,151
+Batch mode makes one lip variant per turn.
+
+302
+00:15:22,223 --> 00:15:25,276
+Stop after this turn lets
+the current job finish.
+
+303
+00:15:25,348 --> 00:15:28,146
+The current project saves
+inside this browser.
+
+304
+00:15:28,217 --> 00:15:29,970
+Use Restore after a reload.
+
+305
+00:15:30,041 --> 00:15:34,738
+Clearing site data removes that copy,
+so keep important exports separately.
+
+306
+00:15:35,308 --> 00:15:38,469
+Download selected take gives
+you the recording alone.
+
+307
+00:15:38,540 --> 00:15:41,189
+Export repaired audio
+replaces the interval.
+
+308
+00:15:41,260 --> 00:15:44,698
+Use the full video export when
+you want the picture as well.
+
+309
+00:15:44,769 --> 00:15:49,274
+Export with original audio keeps the
+source soundtrack for one lip repair.
+
+310
+00:15:49,345 --> 00:15:52,356
+Compatible audio streams
+can be copied directly.
+
+311
+00:15:52,933 --> 00:15:56,883
+With tracks open, Export mix
+includes levels, mute, and solo.
+
+312
+00:15:56,954 --> 00:15:59,027
+Clear any accidental solo first.
+
+313
+00:15:59,098 --> 00:16:02,643
+Download tracks saves both
+edited WAV files at full level.
+
+314
+00:16:02,714 --> 00:16:06,237
+To export several turns, check
+that every turn is ready.
+
+315
+00:16:06,309 --> 00:16:08,637
+Open tracks also affect that export.
+
+316
+00:16:09,225 --> 00:16:11,800
+If the whole frame changes color at a cut,
+
+317
+00:16:11,808 --> 00:16:15,116
+try the optional color
+correction and compare again.
+
+318
+00:16:15,188 --> 00:16:19,052
+Download the ComfyUI workflow
+if you need to repeat a render.
+
+319
+00:16:19,123 --> 00:16:21,431
+It refers to local inputs and models.
+
+320
+00:16:21,502 --> 00:16:23,148
+Keep those with your project.
+
+321
+00:16:23,219 --> 00:16:26,807
+The on-screen folders show where
+the studio writes its files.
+
+322
+00:16:27,392 --> 00:16:29,550
+Play the exported file from the start.
+
+323
+00:16:29,621 --> 00:16:32,925
+Check the first and last words,
+the silence between them,
+
+324
+00:16:32,933 --> 00:16:35,833
+the chin, and the cut back
+to the original shot.
+
+325
+00:16:35,904 --> 00:16:40,174
+If the scene already works with a simple
+timing adjustment, keep that version.
+
+326
+00:16:40,245 --> 00:16:41,656
+That's the one I'd use here.

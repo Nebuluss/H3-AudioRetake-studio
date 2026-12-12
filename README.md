@@ -4,11 +4,43 @@ A local, browser-based audio and lip-sync repair studio for ComfyUI and MiniMax 
 
 > **Early experimental software.** Check the generated words, voice, face tracking, lip-sync, transitions and colors. The model may change a face or produce artifacts.
 
+## Studio 3.1 video guide
+
+[![Frame 37. The first H3 take and the original motion side by side. Look at the chin as the lips close.](demo/guide-3.1.jpg)](https://github.com/Nebuluss/H3-AudioRetake-studio/releases/download/v3.1.0/H3-Audio-Retake-Studio-3.1-English-Guide.mp4)
+
+**[Download the English walkthrough](https://github.com/Nebuluss/H3-AudioRetake-studio/releases/download/v3.1.0/H3-Audio-Retake-Studio-3.1-English-Guide.mp4)** · 16 min 42 s · 1080p · 14 chapters · 177 MB
+
+[Read the timestamped transcript](demo/guide-3.1.md) · [Download English subtitles](https://github.com/Nebuluss/H3-AudioRetake-studio/releases/download/v3.1.0/H3-Audio-Retake-Studio-3.1-English-Guide.srt) · [Get Studio 3.1](https://github.com/Nebuluss/H3-AudioRetake-studio/releases/tag/v3.1.0)
+
+Start at **11:12** to see how to inspect frame 37. The lips close while the chin stays down. At **11:43**, compare three versions with the same soundtrack. The guide shows when to keep the original picture, when to move the audio and when to regenerate a mouth.
+
+The video includes English narration and optional captions. The examples use real Studio renders with the waiting time cut out. The eight-frame picture adjustment was made in a separate video editor.
+
+<details>
+<summary>All 14 chapters</summary>
+
+| Start | Topic | Start | Topic |
+| --- | --- | --- | --- |
+| 00:00 | Choosing a repair | 09:31 | Mask and reference |
+| 00:36 | Installation and models | 10:54 | Compare lip repairs |
+| 02:25 | Select a line | 12:10 | Joint and voice retakes |
+| 03:28 | Sync review | 13:32 | Sound effects |
+| 04:44 | Delay and drift | 14:08 | Separate tracks |
+| 05:54 | Audio takes | 15:02 | Turns and projects |
+| 08:21 | Choose and track a face | 15:35 | Export and quality checks |
+
+</details>
+
 ## Demo
+
+<details>
+<summary>Earlier studio demos</summary>
 
 [Watch the narrated studio presentation](https://github.com/Nebuluss/H3-AudioRetake-studio/raw/refs/heads/main/demo/H3_Audio_Retake_Studio_presentation_narrated.mp4) (4 minutes). It walks through the interface, retake modes, sound and track retakes, and example results.
 
 [Watch the studio walkthrough and edited cyclops scene](https://github.com/Nebuluss/H3-AudioRetake-studio/raw/refs/heads/main/demo/studio-walkthrough.mp4). The walkthrough shows actual interface captures followed by a generated dialogue edit. The longer final passage in this example was rendered with a custom ComfyUI workflow and assembled in Tesseract; the studio currently limits individual lip repairs to about seven seconds.
+
+</details>
 
 ## AI coding agents
 
@@ -74,7 +106,9 @@ No automatic model downloads are performed by Sync review. With FFmpeg, FFprobe 
 2. Compare **Original** and the previews at the same playback position. The timing check reuses the source face trajectory and the same target audio across candidates. The smallest absolute residual comes first, then the smaller distance at zero shift. Unscored takes remain available. Look for identity changes, flicker, bad closures and audible cuts even on the first result.
 3. For multiple previews, select **Use this variant** before exporting. A single render is selected automatically. Remeasuring or previewing a different take does not change your decision. Save the project after choosing. Only the accepted repair and turn settings persist, so decide before changing inputs, switching turns or reloading. The separate audio and joint retake workflows retain their existing word checks.
 
-**Check the chin as well as the lips.** A close timing score can hide a closed mouth pasted onto a lowered jaw. On a tracked face, the comparator marks up to three large local mouth changes and highlights cases where the lower face stayed close to the source. These are inspection points, not proof of an anatomical defect. Click a frame to pause at **Face ×2**, toggle **Original** and **Variant**, then step one frame either side. The analysis samples 25 times per second while previews step at 24 fps. The peak may be a frame away. The visual check does not change the selected take.
+**Check the chin as well as the lips.** A close timing score can hide a closed mouth pasted onto a lowered jaw. On a tracked face, the comparator marks up to three large local mouth changes and highlights cases where the lower face stayed close to the source. These inspection points require OpenCV and YuNet. They work without SyncNet. Animation mode relies on manual review.
+
+Click a frame to pause at **Face ×2**, toggle **Original** and **Variant**, then step one frame either side. The analysis samples 25 times per second while previews step at 24 fps. The peak may be a frame away. A flag is a prompt to look closer. You decide which take to keep.
 
 If a constant delay affects the whole shot, correct timing first to preserve the original jaw motion. If the soundtrack must stay fixed, align the picture in your editor using extra frames from the same shot before asking H3 to repair residual errors. A narrow lip mask alone cannot move a jaw that opens at the wrong time.
 
